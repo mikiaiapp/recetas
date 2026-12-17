@@ -206,7 +206,7 @@ def get(h, ruta, query):
             '<label class="c"><input type="checkbox" name="mantener" value="1" checked> Mantener la sesión activa en este dispositivo (30 días)</label><button>Entrar</button></form>'
             '<div class="v"><a href="/olvide">¿Olvidaste la contraseña?</a><a href="/registro">Crear cuenta</a></div>' + PK.login_js(_nxt(q.get("next", "/"))))) or True
     if ruta == "/registro":
-        return _html(h, pagina("Crear cuenta", _msg("o", "Si el correo está autorizado, recibirás un mensaje para activar la cuenta." if q.get("m") else "") +
+        return _html(h, pagina("Crear cuenta", _msg("o", (("Te hemos enviado un correo para activar tu cuenta. Si no lo ves, mira en la carpeta de spam." if ABIERTO else "Si el correo está autorizado, recibirás un mensaje para activar la cuenta.") if q.get("m") else "")) +
             f'<p>Si te han invitado, usa el correo al que te invitaron; si no, crea tu propio recetario.</p><form method="post" action="/registro"><input type="email" name="email" placeholder="Correo electrónico" autocomplete="username" required>'
             f'<input type="password" name="clave" placeholder="Contraseña (mín. {MIN_CLAVE})" autocomplete="new-password" required><button>Registrarme</button></form><div class="v"><a href="/login">Ya tengo cuenta</a></div>')) or True
     if ruta == "/olvide":
