@@ -43,6 +43,26 @@ def descargar(u):
         return r.read(1_500_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
     except Exception: return ""
 
+def descargar_bytes(u, maximo=4_000_000):
+    if not u or not url_publica(u): return b""
+    try:
+        r = urllib.request.build_opener(_SinRedirPrivada).open(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=15)
+        if not (r.headers.get("Content-Type") or "").startswith("image/"): return b""
+        d = r.read(maximo + 1); return d if len(d) <= maximo else b""
+    except Exception: return b""
+
+def localizar_imagen(rid):
+    """Guarda en el servidor la foto de la receta (la suya o la og:image de la página de origen). Una sola vez por receta."""
+    c = A.con(); r = c.execute("SELECT url, imagen, img_intento FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or (r["imagen"] or "").startswith("/img/") or r["img_intento"]: return
+    c.execute("UPDATE recetas SET img_intento=1 WHERE id=?", (rid,))
+    cand = [r["imagen"]] if (r["imagen"] or "").startswith("http") else []
+    if r["url"]:
+        og = _meta(descargar(r["url"]), "og:image")
+        if og: cand.append(og)
+    for u in cand:
+        if A.guardar_imagen(rid, descargar_bytes(u)): return
+
 def _meta(h, prop):
     m = re.search(r'<meta[^>]+(?:property|name)=["\']%s["\'][^>]*content=["\']([^"\']*)' % re.escape(prop), h, re.I) or re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']%s["\']' % re.escape(prop), h, re.I)
     return html.unescape(m.group(1)).strip() if m else ""
@@ -119,4 +139,7 @@ def importar(url, texto, email):
     ok = bool(nuevo.get("ingredientes") and nuevo.get("pasos"))
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
+    if creada:
+        try: localizar_imagen(r["id"]); r = A.obtener(r["id"], email)
+        except Exception: pass
     return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."

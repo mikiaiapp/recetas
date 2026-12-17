@@ -68,6 +68,11 @@ class H(BaseHTTPRequestHandler):
                 r = A.aleatoria(e, recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"], e) if r else None})
             if ruta.startswith("/api/receta/"):
                 r = A.obtener(int(ruta.rsplit("/", 1)[1]), e); return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
+            if ruta.startswith("/img/"):
+                rid = int(ruta.rsplit("/", 1)[1])
+                if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
+                b, ct = A.leer_imagen(rid)
+                return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
             if ruta == "/api/usuarios":
@@ -119,6 +124,10 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/imagen"):
+                rid = int(ruta.split("/")[3])
+                if not A.obtener(rid, e): return self._err("no existe", 404)
+                I.localizar_imagen(rid); return self._json({"ok": True, "imagen": (A.obtener(rid, e) or {}).get("imagen", "")})
             if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico(self._cuerpo().get("nombre"), e)})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/estrella"):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
@@ -131,11 +140,21 @@ class H(BaseHTTPRequestHandler):
         except Exception as x: print("[recetas] error", type(x).__name__, str(x)[:120], flush=True); return self._err("error interno", 500)
         self._err("no encontrado", 404)
 
+def _fotos():
+    """Segundo plano: guarda poco a poco las fotos de las recetas que aún no la tienen (una cada 20 s)."""
+    import time
+    while True:
+        try:
+            for rid in A.pendientes_imagen(1): I.localizar_imagen(rid)
+        except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
+        time.sleep(20)
+
 def main():
     if not U.activo():
         print("Recetas: faltan APP_URL o JWT_SECRET (o ALLOWED_EMAILS con el registro cerrado). Defínelas en las variables del stack. No arranco.", flush=True); sys.exit(1)
     A.con(); puerto = int(os.environ.get("PORT") or 8080)
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
+    import threading; threading.Thread(target=_fotos, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 
 if __name__ == "__main__": main()

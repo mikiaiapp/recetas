@@ -28,6 +28,10 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
+        try: _C.execute("ALTER TABLE recetas ADD COLUMN img_intento INTEGER DEFAULT 0")
+        except sqlite3.OperationalError: pass
+        _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
+        for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
         sembrar()
     return _C
 
@@ -68,7 +72,7 @@ def espacio(email, invitador=None):
         if padre: esp, rol = padre["espacio"], "miembro"
         else: esp, rol = c.execute("INSERT INTO espacios(creado) VALUES(?)", (ahora(),)).lastrowid, "dueno"; invitador = None
         c.execute("INSERT INTO miembros VALUES(?,?,?,?,?)", (email, esp, rol, invitador, ahora()))
-        c.execute("INSERT INTO recetarios(espacio, nombre, propietario) VALUES(?,?,?)", (esp, "Recetario de " + email.split("@")[0].capitalize(), email))
+        c.execute("INSERT INTO recetarios(espacio, nombre, propietario) VALUES(?,?,?)", (esp, "Pendiente de clasificar", email))
         return esp
 
 def es_dueno(email):
@@ -83,27 +87,41 @@ def recetario_propio(email):
 
 def recetarios(email):
     esp = espacio(email); c = con()
-    return [dict(r, mio=(r["propietario"] == email), generico=r["propietario"] is None, total=c.execute("SELECT COUNT(*) FROM recetario_receta WHERE recetario_id=?", (r["id"],)).fetchone()[0])
-            for r in c.execute("SELECT * FROM recetarios WHERE espacio=? ORDER BY (propietario=?) DESC, (propietario IS NOT NULL), nombre", (esp, email))]
+    out = []
+    for r in c.execute("SELECT * FROM recetarios WHERE espacio=? ORDER BY (propietario=?) DESC, (propietario IS NOT NULL), nombre", (esp, email)):
+        d = dict(r, mio=(r["propietario"] == email), generico=r["propietario"] is None, bandeja=r["propietario"] is not None,
+                 total=c.execute("SELECT COUNT(*) FROM recetario_receta WHERE recetario_id=?", (r["id"],)).fetchone()[0])
+        if d["bandeja"] and not d["mio"]: d["nombre"] = "Pendiente de clasificar de " + r["propietario"].split("@")[0].capitalize()
+        out.append(d)
+    return out
 
 def crear_generico(nombre, email):
     nombre = (nombre or "").strip()[:60]
     if not nombre: raise ValueError("nombre vacío")
     with CERROJO: return con().execute("INSERT INTO recetarios(espacio, nombre, propietario) VALUES(?,?,NULL)", (espacio(email), nombre)).lastrowid
 
+def _limpiar(receta_id):
+    """Una receta solo se queda en una bandeja («Pendiente de clasificar») si no está en ningún recetario genérico."""
+    _C.execute("""DELETE FROM recetario_receta WHERE receta_id=? AND recetario_id IN (SELECT id FROM recetarios WHERE propietario IS NOT NULL)
+                  AND EXISTS (SELECT 1 FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE x.receta_id=? AND g.propietario IS NULL)""", (receta_id, receta_id))
+
 def asociar(receta_id, recetario_id, email):
     con().execute("INSERT OR IGNORE INTO recetario_receta VALUES(?,?,?,?)", (recetario_id, receta_id, email, ahora()))
+    _limpiar(receta_id)
 
 def fijar_recetarios(receta_id, ids, email):
-    """Deja la receta asociada exactamente a «ids» entre los recetarios que el usuario puede tocar (el suyo y los genéricos); los ajenos no se tocan."""
+    """Deja la receta asociada exactamente a los recetarios genéricos de «ids». Si no queda en ninguno, vuelve a la bandeja del usuario («Pendiente de clasificar»);
+    si queda en alguno, sale de todas las bandejas."""
     with CERROJO:
         c = con(); esp = espacio(email)
         if not c.execute("SELECT 1 FROM recetas WHERE id=? AND espacio=?", (receta_id, esp)).fetchone(): raise ValueError("no existe")
-        editables = {r["id"] for r in c.execute("SELECT id FROM recetarios WHERE espacio=? AND (propietario IS NULL OR propietario=?)", (esp, email))}
-        ids = {int(i) for i in ids} & editables
-        for rid in editables:
+        genericos = {r["id"] for r in c.execute("SELECT id FROM recetarios WHERE espacio=? AND propietario IS NULL", (esp,))}
+        ids = {int(i) for i in ids} & genericos
+        for rid in genericos:
             if rid in ids: asociar(receta_id, rid, email)
             else: c.execute("DELETE FROM recetario_receta WHERE recetario_id=? AND receta_id=?", (rid, receta_id))
+        if not ids: asociar(receta_id, recetario_propio(email), email)
+        else: _limpiar(receta_id)
 
 # ------------------------------------------------------------------ recetas
 CAMPOS = ("titulo", "autor", "plataforma", "imagen", "tiempo", "raciones", "notas", "tipo", "plato", "estado", "texto_original")
@@ -242,3 +260,31 @@ def migrar(items, email):
                     asociar(r["id"], rid, email)
             except Exception as x: res["errores"].append("%d: %s" % (n, str(x)[:80]))
     return res
+
+# ------------------------------------------------------------------ fotos de las recetas (se guardan en el servidor: los enlaces de las redes caducan)
+DIR_IMG = os.path.join(os.environ.get("DATA_DIR", "/data"), "img")
+def _tipo_imagen(b):
+    if b[:3] == b"\xff\xd8\xff": return "jpg", "image/jpeg"
+    if b[:8] == b"\x89PNG\r\n\x1a\n": return "png", "image/png"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP": return "webp", "image/webp"
+    if b[:4] == b"GIF8": return "gif", "image/gif"
+    return None, None
+
+def guardar_imagen(rid, datos):
+    ext, _ = _tipo_imagen(datos)
+    if not ext or len(datos) > 4_000_000: return False
+    os.makedirs(DIR_IMG, exist_ok=True)
+    for f in os.listdir(DIR_IMG):
+        if f.split(".")[0] == str(rid): os.remove(os.path.join(DIR_IMG, f))
+    open(os.path.join(DIR_IMG, "%d.%s" % (rid, ext)), "wb").write(datos)
+    con().execute("UPDATE recetas SET imagen=? WHERE id=?", ("/img/%d" % rid, rid)); return True
+
+def leer_imagen(rid):
+    if os.path.isdir(DIR_IMG):
+        for f in os.listdir(DIR_IMG):
+            if f.split(".")[0] == str(rid):
+                b = open(os.path.join(DIR_IMG, f), "rb").read(); return b, _tipo_imagen(b)[1]
+    return None, None
+
+def pendientes_imagen(n=5):
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE img_intento=0 AND url IS NOT NULL AND (imagen IS NULL OR imagen NOT LIKE '/img/%') ORDER BY id DESC LIMIT ?", (n,))]
