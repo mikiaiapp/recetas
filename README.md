@@ -30,7 +30,7 @@
 | 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el vídeo original (Instagram, TikTok, YouTube, Vimeo, Facebook) se ve **al final de la receta, sin salir de la app**. |
 | 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
 | 🎲 **«Sorpréndeme»** | ¿No sabes qué cenar? Una receta al azar con filtros: dulce o salado, entrante, primero, segundo, postre, **sin horno**. |
-| 🔥 **Descubrir, sin depender de nadie** | Añade en *Ajustes* tus **canales de YouTube y blogs de cocina** (cualquier web con RSS) y pulsa **Actualizar**: la app lee las entradas nuevas y solo muestra las que traen ingredientes y pasos (por datos estructurados o por IA). Marca la ⭐ y pasan a tu bandeja. |
+| 🔥 **Descubrir, sin depender de nadie** | Añade en *Ajustes* tus **canales de YouTube y blogs de cocina** (cualquier web con RSS) y pulsa **Actualizar**: la app lee las entradas nuevas y solo muestra las que traen ingredientes y pasos (por datos estructurados o por IA). Marca la ⭐ y pasan a tu bandeja. **No se repite una fuente**: lo que ya está en un recetario o ya se mostró no vuelve a salir (el mismo plato de otro cocinero sí, y una variante del mismo cocinero también). |
 | 🔐 **En serio con tus datos** | Verificación por correo, **doble factor obligatorio**, claves de acceso (**Face ID / huella**), recuperación de contraseña. Todo vive en tu servidor. |
 
 ## 🧭 Cómo funciona

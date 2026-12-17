@@ -142,6 +142,25 @@ CATEGORIAS = (("marisco", "gamba langostino mejillon almeja pulpo calamar sepia 
               ("huevo", "huevo tortilla revuelto"),
               ("verdura", "verdura ensalada calabacin berenjena espinaca brocoli coliflor calabaza pimiento champinon seta boniato patata tomate cebolla zanahoria puerro alcachofa esparrago"))
 DULCES = ("tarta|pastel|bizcocho|galleta|brownie|flan|natilla|helado|mousse|tiramisu|cookie|magdalena|torrija|donut|dulce|chocolate|crema catalana|cheesecake|coulant|panna cotta|bombon|trufa|roscon|turron|mazapan|polvoron|merengue|mermelada|cupcake|muffin|gofre|crepe|bunuelo|cuajada|tocino de cielo|arroz con leche").split("|")
+# ---- misma fuente = mismo autor + mismo plato (el mismo título de otro cocinero NO es duplicado; una variante del mismo cocinero, tampoco)
+SIN_VALOR = set("receta recetas de del la el los las con y en al a un una para tu mi casera casero caseras caseros clasico clasica tradicional original facil faciles rapida rapido perfecto perfecta autentica autentico paso como hacer hacemos".split())
+def _autor(a): return re.sub(r"[^a-z0-9]", "", _n(a))
+def _fichas(t): return frozenset(w for w in re.findall(r"[a-z0-9]+", _n(t)) if w not in SIN_VALOR and len(w) > 1)
+def misma_fuente(a1, t1, a2, t2):
+    x, y = _autor(a1), _autor(a2)
+    return bool(x) and x == y and bool(_fichas(t1)) and _fichas(t1) == _fichas(t2)
+def _ya_guardado(esp):
+    c = con(); return ([r["url"] for r in c.execute("SELECT url FROM recetas WHERE espacio=? AND url IS NOT NULL", (esp,))], [(r["autor"], r["titulo"]) for r in c.execute("SELECT autor, titulo FROM recetas WHERE espacio=?", (esp,))])
+def repetida(esp, url, autor, titulo):
+    """True si esa receta (por enlace, o por autor y plato) ya está guardada en algún recetario del espacio o ya se mostró en Descubrir."""
+    urls, fichas = _ya_guardado(esp)
+    if normalizar_url(url) in {normalizar_url(u) for u in urls}: return True
+    if any(misma_fuente(autor, titulo, a, t) for a, t in fichas): return True
+    for r in con().execute("SELECT datos FROM descubrir WHERE espacio IS NULL OR espacio=?", (esp,)):
+        d = json.loads(r["datos"])
+        if misma_fuente(autor, titulo, d.get("author", ""), d.get("title", "")) and normalizar_url(d.get("url") or "") != normalizar_url(url): return True
+    return False
+
 def _palabras(t): return set(_n(t).replace(",", " ").replace(";", " ").replace(".", " ").split())
 def categoria_de(titulo, ingredientes=()):
     txt = _n(str(titulo) + " " + " ".join(ingredientes or []))
@@ -219,9 +238,10 @@ def aleatoria(email, **f):
 # ------------------------------------------------------------------ Descubrir (recetas de impacto) y estrellas
 def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
     c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
-    esp = espacio(email)
+    esp = espacio(email); urls, fichas = _ya_guardado(esp); urls = {normalizar_url(u) for u in urls}
     for r in c.execute("SELECT * FROM descubrir WHERE espacio IS NULL OR espacio=? ORDER BY (espacio IS NULL), CASE WHEN espacio IS NULL THEN id ELSE -id END", (esp,)):
         d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
+        if normalizar_url(d.get("url") or "https://www.instagram.com/reel/%s" % d.get("id", "")) in urls or any(misma_fuente(d.get("author", ""), d.get("title", ""), a, t) for a, t in fichas): continue    # ya está en un recetario
         d["cat"] = "" if d.get("type") == "dulce" else categoria_de(d.get("title", ""), d.get("ing", []))
         if categoria and d["cat"] != categoria: continue
         if tipo and d.get("type") != tipo: continue

@@ -293,8 +293,10 @@ def actualizar(email):
                 for e in leer_feed(_get(f["feed"]))[1][:8]:
                     if n >= 10: break
                     if A.vista(esp, e["url"]): continue
-                    A.marcar_vista(esp, e["url"]); d = _receta_de_entrada(e)
-                    if d: A.descubrir_nuevo(esp, e["url"], d); n += 1
+                    A.marcar_vista(esp, e["url"])
+                    if A.repetida(esp, e["url"], e["autor"], e["titulo"]): continue          # misma fuente (autor + plato) ya vista o guardada
+                    d = _receta_de_entrada(e)
+                    if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1
         except Exception as x: print("[recetas] actualizar:", type(x).__name__, flush=True)
         ACT[esp] = {"corre": False, "nuevas": n, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
