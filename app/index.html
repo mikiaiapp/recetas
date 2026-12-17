@@ -2,16 +2,16 @@
 <html lang="es"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d4636"><meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#12345a"><meta name="robots" content="noindex,nofollow">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Recetas">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Recetas</title>
 <style>
-:root{--bg:#f7f3ec;--s:#fffdf8;--s2:#f1e9db;--ink:#21312a;--mut:#68766e;--pine:#1d4636;--wine:#8a2f3b;--gold:#b8862f;--line:#e2d7c3}
-@media(prefers-color-scheme:dark){:root{--bg:#101a16;--s:#18241f;--s2:#1e2e27;--ink:#eef2ec;--mut:#a7b5ab;--pine:#7fc7a5;--wine:#e58a96;--gold:#d9ab55;--line:#2c3f36}}
+:root{--bg:#eef3f9;--s:#ffffff;--s2:#e1eaf5;--ink:#0b1a2b;--mut:#5a6b80;--pine:#12345a;--wine:#b3261e;--gold:#ff6b2c;--line:#d3deec;--head:#12345a}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1a2b;--s:#12263d;--s2:#1a3352;--ink:#eaf1fa;--mut:#9db0c7;--pine:#5aa9ff;--wine:#ff8a80;--gold:#ff8a4d;--line:#24405f;--head:#0e2238}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:var(--pine);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-weight:700;font-size:1.1rem}
+header{position:sticky;top:0;z-index:5;background:var(--head);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-weight:700;font-size:1.1rem}
 main{max-width:760px;margin:0 auto;padding:12px 14px}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:flex;background:var(--s);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;border:0;background:none;color:var(--mut);padding:9px 0 7px;font:inherit;font-size:.72rem}nav button b{display:block;font-size:1.35rem;font-weight:400}nav button.on{color:var(--pine);font-weight:700}
@@ -20,7 +20,7 @@ input,select,textarea,button{font:inherit;color:inherit}input[type=text],input[t
 .fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.fila>*{flex:1}.fila select{min-width:96px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}.chip{flex:none;border:1px solid var(--line);background:var(--s);border-radius:99px;padding:.3rem .8rem;font-size:.88rem}.chip.on{background:var(--pine);color:var(--bg);border-color:var(--pine)}
 .card{background:var(--s);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}.card h3{margin:0 0 3px;font-size:1.05rem}.mut{color:var(--mut);font-size:.85rem}
-.tag{display:inline-block;background:var(--s2);border-radius:99px;padding:0 .55rem;font-size:.75rem;margin-right:4px}.bor{background:#f6e0a8;color:#5c4300}
+.tag{display:inline-block;background:var(--s2);border-radius:99px;padding:0 .55rem;font-size:.75rem;margin-right:4px}.bor{background:#ffd9c4;color:#7a2e00}
 .estr{border:0;background:none;font-size:1.6rem;color:var(--gold);padding:0 4px}
 .hoja{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(10px + env(safe-area-inset-top)) 16px 40px}.hoja h2{margin:6px 0}
 .hoja ul,.hoja ol{padding-left:1.2rem}.hoja li{margin-bottom:4px}.vacio{text-align:center;color:var(--mut);padding:30px 10px}

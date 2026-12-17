@@ -9,7 +9,7 @@ import usuarios as U, almacen as A, importar as I
 AQUI = os.path.dirname(os.path.abspath(__file__))
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
-              "display": "standalone", "background_color": "#f7f3ec", "theme_color": "#1d4636",
+              "display": "standalone", "background_color": "#eef3f9", "theme_color": "#12345a",
               "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
 
 class H(BaseHTTPRequestHandler):
