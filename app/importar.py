@@ -133,19 +133,30 @@ def _gemini(consigna):
         print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
 
 def etiquetar(rid):
-    """Rellena tipo (salado/dulce), plato y «sin horno» de una receta leyendo su título, ingredientes y pasos. Solo los campos que estén vacíos; hasta 2 intentos."""
-    c = A.con(); r = c.execute("SELECT titulo, ingredientes, pasos, tipo, plato, sin_horno, COALESCE(etiq_intento,0) AS n FROM recetas WHERE id=?", (rid,)).fetchone()
-    if not r or r["n"] >= 2 or (r["tipo"] and r["plato"]): return
+    """Rellena tipo (salado/dulce), plato, categoría (carne, pescado…) y «sin horno» leyendo título, ingredientes y pasos. Solo los campos vacíos; hasta 2 intentos.
+    Con clave de Gemini lo hace la IA; sin ella (o si la IA falla dos veces) se usan palabras clave."""
+    c = A.con(); r = c.execute("SELECT titulo, ingredientes, pasos, tipo, plato, categoria, sin_horno, COALESCE(etiq_intento,0) AS n FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or r["n"] >= 2 or (r["tipo"] and r["plato"] and r["categoria"] is not None and r["categoria"] != ""): return
     c.execute("UPDATE recetas SET etiq_intento=COALESCE(etiq_intento,0)+1 WHERE id=?", (rid,))
     ing, pasos = json.loads(r["ingredientes"] or "[]"), json.loads(r["pasos"] or "[]")
-    d = _gemini("Clasifica esta receta de cocina. Responde solo JSON con: tipo (\"salado\" o \"dulce\"), plato (\"entrante\", \"primero\", \"segundo\" o \"postre\"; pan, masas, salsas y bebidas: elige el más cercano o \"\" si no encaja), "
-                "sin_horno (true solo si la receta se hace sin usar el horno). Usa solo lo que dice la receta.\n\nTítulo: %s\nIngredientes: %s\nPasos: %s" % (r["titulo"], "; ".join(ing)[:1500], " ".join(pasos)[:1500]))
-    if not d: return
-    tipo = d.get("tipo") if d.get("tipo") in ("salado", "dulce") else ""
-    plato = d.get("plato") if d.get("plato") in ("entrante", "primero", "segundo", "postre") else ""
-    if tipo and not r["tipo"]: c.execute("UPDATE recetas SET tipo=? WHERE id=?", (tipo, rid))
-    if plato and not r["plato"]: c.execute("UPDATE recetas SET plato=? WHERE id=?", (plato, rid))
-    if d.get("sin_horno") is True and not r["sin_horno"]: c.execute("UPDATE recetas SET sin_horno=1 WHERE id=?", (rid,))
+    tipo, plato, cat = r["tipo"] or "", r["plato"] or "", r["categoria"] or ""
+    d = None
+    if CLAVE_IA:
+        d = _gemini("Clasifica esta receta de cocina. Responde solo JSON con: tipo (\"salado\" o \"dulce\"), plato (\"entrante\", \"primero\", \"segundo\" o \"postre\"; pan, masas, salsas y bebidas: el más cercano o \"\"), "
+                    "categoria (ingrediente principal: \"carne\", \"pescado\", \"marisco\", \"verdura\", \"pasta\" (incluye arroz), \"legumbre\", \"huevo\" o \"\" si es dulce o no encaja), "
+                    "sin_horno (true solo si se hace sin usar el horno). Usa solo lo que dice la receta.\n\nTítulo: %s\nIngredientes: %s\nPasos: %s" % (r["titulo"], "; ".join(ing)[:1500], " ".join(pasos)[:1500]))
+        if d:
+            if not tipo and d.get("tipo") in ("salado", "dulce"): tipo = d["tipo"]
+            if not plato and d.get("plato") in ("entrante", "primero", "segundo", "postre"): plato = d["plato"]
+            if not cat and d.get("categoria") in ("carne", "pescado", "marisco", "verdura", "pasta", "legumbre", "huevo"): cat = d["categoria"]
+            if d.get("sin_horno") is True and not r["sin_horno"]: c.execute("UPDATE recetas SET sin_horno=1 WHERE id=?", (rid,))
+    if not CLAVE_IA or d is not None or r["n"] >= 1:        # reserva por palabras clave
+        tipo = tipo or A.tipo_de(r["titulo"], ing)
+        if tipo == "dulce" and not plato: plato = "postre"
+        if tipo != "dulce" and not cat: cat = A.categoria_de(r["titulo"], ing)
+    if tipo: c.execute("UPDATE recetas SET tipo=? WHERE id=? AND (tipo='' OR tipo IS NULL)", (tipo, rid))
+    if plato: c.execute("UPDATE recetas SET plato=? WHERE id=? AND (plato='' OR plato IS NULL)", (plato, rid))
+    if cat: c.execute("UPDATE recetas SET categoria=? WHERE id=? AND (categoria='' OR categoria IS NULL)", (cat, rid))
 
 def ia(texto, url):
     """Pide a Gemini la receta en JSON. Solo con lo que hay en el texto: si no hay receta, devuelve vacío."""

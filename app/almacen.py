@@ -28,7 +28,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
@@ -125,7 +125,28 @@ def fijar_recetarios(receta_id, ids, email):
         else: _limpiar(receta_id)
 
 # ------------------------------------------------------------------ recetas
-CAMPOS = ("titulo", "autor", "plataforma", "imagen", "tiempo", "raciones", "notas", "tipo", "plato", "estado", "texto_original")
+CAMPOS = ("titulo", "autor", "plataforma", "imagen", "tiempo", "raciones", "notas", "tipo", "plato", "categoria", "estado", "texto_original")
+
+# ---- etiquetas por palabras clave (valen sin IA; la IA, si hay clave, las afina)
+import unicodedata
+def _n(t): return "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn")
+CATEGORIAS = (("marisco", "gamba langostino mejillon almeja pulpo calamar sepia cigala bogavante marisco vieira navaja centollo"),
+              ("pescado", "salmon bacalao merluza atun lubina dorada rape pescado sardina anchoa boqueron rodaballo trucha bonito caballa lenguado"),
+              ("carne", "pollo cerdo ternera cordero jamon chorizo bacon beicon panceta carne pavo conejo pato costilla lomo solomillo salchicha hamburguesa fuet sobrasada morcilla magro cochinillo albondiga"),
+              ("pasta", "pasta espagueti macarron tallarin lasana canelon ravioli fideo noodle arroz paella risotto"),
+              ("legumbre", "garbanzo lenteja judia alubia fabada hummus"),
+              ("huevo", "huevo tortilla revuelto"),
+              ("verdura", "verdura ensalada calabacin berenjena espinaca brocoli coliflor calabaza pimiento champinon seta boniato patata tomate cebolla zanahoria puerro alcachofa esparrago"))
+DULCES = ("tarta|pastel|bizcocho|galleta|brownie|flan|natilla|helado|mousse|tiramisu|cookie|magdalena|torrija|donut|dulce|chocolate|crema catalana|cheesecake|coulant|panna cotta|bombon|trufa|roscon|turron|mazapan|polvoron|merengue|mermelada|cupcake|muffin|gofre|crepe|bunuelo|cuajada|tocino de cielo|arroz con leche").split("|")
+def _palabras(t): return set(_n(t).replace(",", " ").replace(";", " ").replace(".", " ").split())
+def categoria_de(titulo, ingredientes=()):
+    txt = _n(str(titulo) + " " + " ".join(ingredientes or []))
+    for cat, claves in CATEGORIAS:
+        if any(k in txt for k in claves.split()): return cat
+    return ""
+def tipo_de(titulo, ingredientes=()):
+    t = _n(titulo)
+    return "dulce" if any(k in t for k in DULCES) else "salado"
 def _fila(r, c=None):
     d = dict(r); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
     d.pop("texto_original", None)
@@ -144,6 +165,8 @@ def crear(datos, email):
             (esp, url or None, titulo, (datos.get("autor") or "")[:80], datos.get("plataforma") or plataforma(url), (datos.get("imagen") or "")[:500], (datos.get("tiempo") or "")[:200], (datos.get("raciones") or "")[:60],
              json.dumps(list(datos.get("ingredientes") or [])[:80], ensure_ascii=False), json.dumps(list(datos.get("pasos") or [])[:80], ensure_ascii=False), (datos.get("notas") or "")[:2000],
              datos.get("tipo") or "", datos.get("plato") or "", 1 if datos.get("sin_horno") else 0, datos.get("estado") or "guardada", (datos.get("texto_original") or "")[:20000], email, ahora())).lastrowid
+        cat = datos.get("categoria") or ("" if (datos.get("tipo") == "dulce" or tipo_de(titulo) == "dulce") else categoria_de(titulo, datos.get("ingredientes")))
+        if cat: c.execute("UPDATE recetas SET categoria=? WHERE id=?", (cat, rid))
         asociar(rid, recetario_propio(email), email)
         return _fila(c.execute("SELECT * FROM recetas WHERE id=?", (rid,)).fetchone()), True
 
@@ -167,7 +190,7 @@ def borrar(rid, email):
         if not obtener(rid, email): return
         c = con(); c.execute("DELETE FROM recetario_receta WHERE receta_id=?", (rid,)); c.execute("DELETE FROM recetas WHERE id=?", (rid,))
 
-def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", limite=300):
+def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", limite=300, categoria=""):
     sql, a = "SELECT DISTINCT r.* FROM recetas r", []
     if recetario: sql += " JOIN recetario_receta x ON x.receta_id=r.id AND x.recetario_id=?"; a.append(int(recetario))
     cond = ["r.espacio=?"]; a.append(espacio(email))
@@ -176,6 +199,7 @@ def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, esta
             cond.append("(lower(r.titulo||' '||r.autor||' '||r.ingredientes||' '||r.notas) LIKE ?)"); a.append("%" + t + "%")
     if tipo: cond.append("r.tipo=?"); a.append(tipo)
     if plato: cond.append("r.plato=?"); a.append(plato)
+    if categoria: cond.append("r.categoria=?"); a.append(categoria)
     if sin_horno: cond.append("r.sin_horno=1")
     if estado: cond.append("r.estado=?"); a.append(estado)
     sql += " WHERE " + " AND ".join(cond)
@@ -189,10 +213,12 @@ def aleatoria(email, **f):
     l = listar(email, limite=2000, **f); return random.choice(l) if l else None
 
 # ------------------------------------------------------------------ Descubrir (recetas de impacto) y estrellas
-def descubrir(email, tipo="", plato="", sin_horno=False, q=""):
+def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
     c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
     for r in c.execute("SELECT * FROM descubrir ORDER BY id"):
         d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
+        d["cat"] = "" if d.get("type") == "dulce" else categoria_de(d.get("title", ""), d.get("ing", []))
+        if categoria and d["cat"] != categoria: continue
         if tipo and d.get("type") != tipo: continue
         if plato and d.get("course") != plato: continue
         if sin_horno and not d.get("sinHorno"): continue
@@ -291,4 +317,4 @@ def pendientes_imagen(n=5):
     return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE COALESCE(img_intento,0)<3 AND url IS NOT NULL AND (imagen IS NULL OR imagen NOT LIKE '/img/%') ORDER BY id DESC LIMIT ?", (n,))]
 
 def pendientes_etiqueta(n=3):
-    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (tipo='' OR plato='' OR tipo IS NULL OR plato IS NULL) AND COALESCE(etiq_intento,0)<2 AND titulo<>'Nueva receta' ORDER BY id DESC LIMIT ?", (n,))]
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (tipo='' OR plato='' OR categoria='' OR tipo IS NULL OR plato IS NULL OR categoria IS NULL) AND COALESCE(etiq_intento,0)<2 AND titulo<>'Nueva receta' ORDER BY id DESC LIMIT ?", (n,))]

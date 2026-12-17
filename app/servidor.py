@@ -62,7 +62,7 @@ class H(BaseHTTPRequestHandler):
             if ruta in ("/", "/index.html"):
                 return self._resp(200, leer("index.html").replace(b"<!--USUARIO-->", ("<script>window.APP_USER=" + json.dumps({"email": e, "invitar": True}).replace("</", "<\\/") + "</script>").encode(), 1), "text/html; charset=utf-8")
             if ruta == "/api/recetarios": return self._json({"ok": True, "recetarios": A.recetarios(e), "propio": A.recetario_propio(e)})
-            filtros = dict(tipo=q.get("tipo", ""), plato=q.get("plato", ""), sin_horno=q.get("sin_horno") == "1")
+            filtros = dict(tipo=q.get("tipo", ""), plato=q.get("plato", ""), sin_horno=q.get("sin_horno") == "1", categoria=q.get("categoria", ""))
             if ruta == "/api/recetas": return self._json({"ok": True, "recetas": A.listar(e, q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), **filtros)})
             if ruta == "/api/aleatoria":
                 r = A.aleatoria(e, recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"], e) if r else None})
@@ -152,12 +152,11 @@ def _fotos():
         time.sleep(6)
 
 def _etiquetas():
-    """Segundo plano: etiqueta con IA (dulce/salado, plato, sin horno) las recetas que no lo tienen, una cada 10 s. Sin clave de Gemini no hace nada."""
+    """Segundo plano: etiqueta con IA (dulce/salado, plato, sin horno) las recetas que no lo tienen, una cada 10 s. Con clave de Gemini las afina la IA; sin ella, por palabras clave."""
     import time
     while True:
         try:
-            if I.CLAVE_IA:
-                for rid in A.pendientes_etiqueta(1): I.etiquetar(rid)
+            for rid in A.pendientes_etiqueta(1): I.etiquetar(rid)
         except Exception as x: print("[recetas] etiquetas:", type(x).__name__, flush=True)
         time.sleep(10)
 
