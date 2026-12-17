@@ -1,0 +1,30 @@
+services:
+  recetas:
+    build: .
+    pull_policy: build                      # reconstruye la imagen en cada redespliegue (Portainer CE no tiene «Re-pull image»)
+    container_name: recetas
+    restart: unless-stopped
+    ports:
+      - "${PORT_EXTERNO:-8093}:8080"
+    volumes:
+      - recetas_data:/data
+    environment:
+      # Acceso (obligatorias: sin ellas la app no arranca)
+      - JWT_SECRET=${JWT_SECRET:?define JWT_SECRET en las variables del stack}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS:?define ALLOWED_EMAILS (correos que pueden crear cuenta, separados por comas)}
+      - APP_URL=${APP_URL:?define APP_URL (dirección pública, para los enlaces de los correos)}
+      # Correo (una de las dos formas; sin ninguna, los enlaces salen en el registro del contenedor)
+      - CENTRAL_EMAIL_URL=${CENTRAL_EMAIL_URL:-}
+      - CENTRAL_EMAIL_KEY=${CENTRAL_EMAIL_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      # IA para extraer recetas de enlaces (opcional: sin clave solo se guarda el enlace)
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - RECETAS_IA_MODELO=${RECETAS_IA_MODELO:-gemini-2.5-flash}
+      - TZ=${TZ:-Europe/Madrid}
+volumes:
+  recetas_data:
