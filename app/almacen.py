@@ -212,3 +212,33 @@ def token_usuario(t):
 
 def tokens(email): return [dict(r) | {"id": r["hash"][:10]} for r in con().execute("SELECT hash,nombre,creado,ultimo FROM tokens WHERE usuario=?", (email,))]
 def token_borrar(email, tid): con().execute("DELETE FROM tokens WHERE usuario=? AND substr(hash,1,10)=?", (email, tid))
+
+# ------------------------------------------------------------------ migración en bloque (p. ej. desde otra app de recetas)
+def _lista(x):
+    if isinstance(x, str): x = x.split("\n")
+    return [str(i).strip() for i in (x or []) if str(i).strip()]
+
+def migrar(items, email):
+    """Carga recetas en bloque. Cada elemento admite titulo/ingredientes/pasos/url/autor/tiempo/raciones/notas/imagen y «recetarios» (lista de nombres: si no
+    existe uno con ese nombre en el espacio, se crea genérico). Se guarda el original en texto_original. Sin duplicar por enlace. Devuelve el resumen."""
+    esp = espacio(email); res = {"nuevas": 0, "ya_existian": 0, "recetarios_creados": 0, "errores": []}
+    with CERROJO:
+        c = con()
+        for n, it in enumerate(items):
+            try:
+                if not isinstance(it, dict): raise ValueError("no es un objeto")
+                g = lambda *k: next((it[x] for x in k if it.get(x)), "")
+                datos = {"url": g("url", "source_url", "link", "origen"), "titulo": g("titulo", "title", "name"), "autor": g("autor", "author"),
+                         "tiempo": str(g("tiempo", "time", "total_time")), "raciones": str(g("raciones", "servings", "yield")), "imagen": g("imagen", "image"),
+                         "notas": g("notas", "notes", "description"), "ingredientes": _lista(g("ingredientes", "ingredients")), "pasos": _lista(g("pasos", "steps", "instructions")),
+                         "texto_original": json.dumps(it, ensure_ascii=False)[:20000]}
+                datos["estado"] = "guardada" if datos["ingredientes"] and datos["pasos"] else "borrador"
+                if not datos["titulo"]: raise ValueError("sin título")
+                r, nueva = crear(datos, email); res["nuevas" if nueva else "ya_existian"] += 1
+                for nombre in _lista(g("recetarios", "colecciones", "collections")):
+                    f = c.execute("SELECT id FROM recetarios WHERE espacio=? AND lower(nombre)=lower(?)", (esp, nombre)).fetchone()
+                    if f: rid = f["id"]
+                    else: rid = c.execute("INSERT INTO recetarios(espacio, nombre, propietario) VALUES(?,?,NULL)", (esp, nombre[:60])).lastrowid; res["recetarios_creados"] += 1
+                    asociar(r["id"], rid, email)
+            except Exception as x: res["errores"].append("%d: %s" % (n, str(x)[:80]))
+    return res

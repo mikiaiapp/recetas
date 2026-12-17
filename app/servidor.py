@@ -112,6 +112,10 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/importar":
                 d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e)
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
+            if ruta == "/api/migrar":
+                it = self._cuerpo(maximo=3_000_000).get("recetas")
+                if not isinstance(it, list) or not 0 < len(it) <= 100: return self._err("envía entre 1 y 100 recetas por llamada")
+                return self._json({"ok": True, **A.migrar(it, e)})
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
