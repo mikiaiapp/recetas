@@ -60,7 +60,7 @@ async function lista(){var d=await api("GET","/api/recetas?"+qs({q:E.f.q,recetar
 
 async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$("#hoja");h.hidden=false;h.scrollTop=0;
   h.innerHTML='<button class="btn s" id="cer">← Volver</button><h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+
-   (r.imagen?'<img src="'+esc(r.imagen)+'" alt="" referrerpolicy="no-referrer" style="width:100%;border-radius:14px;margin:10px 0">':"")+
+   (r.imagen?'<img src="'+esc(r.imagen)+'" alt="" referrerpolicy="no-referrer" style="display:block;width:100%;max-width:420px;height:220px;object-fit:cover;border-radius:14px;margin:10px auto 10px 0">':"")+
    (r.url?'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">Ver original ↗</a></p>':"")+
    (r.ingredientes.length?'<h3>Ingredientes</h3><ul>'+r.ingredientes.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ul>':"")+
    (r.pasos.length?'<h3>Pasos</h3><ol>'+r.pasos.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ol>':"")+
