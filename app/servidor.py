@@ -68,7 +68,8 @@ class H(BaseHTTPRequestHandler):
                 r = A.aleatoria(e, recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"], e) if r else None})
             if ruta.startswith("/api/receta/"):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
-                if r and not r.get("embed") and "tiktok" in (r.get("url") or "").lower(): I.resolver_embed(rid); r = A.obtener(rid, e)
+                if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
+                if r and r.get("embed") == "-": r["embed"] = ""
                 return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
             if ruta.startswith("/img/"):
                 rid = int(ruta.rsplit("/", 1)[1])

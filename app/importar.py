@@ -104,16 +104,46 @@ def completar_autor(rid):
     a = autor_de(r["url"], descargar(r["url"]) if "tiktok.com/@" not in r["url"] and "youtu" not in r["url"] else "")
     if a: c.execute("UPDATE recetas SET autor=? WHERE id=? AND (autor='' OR autor IS NULL)", (a[:80], rid))
 
-def resolver_embed(rid):
-    """TikTok: los enlaces que se comparten suelen ser cortos (vm.tiktok.com/…, tiktok.com/t/…) y no llevan el identificador del vídeo. Se pregunta a oEmbed
-    de TikTok, que lo devuelve, y se guarda la dirección del reproductor incrustable (una sola vez por receta)."""
-    c = A.con(); r = c.execute("SELECT url, embed FROM recetas WHERE id=?", (rid,)).fetchone()
-    if not r or r["embed"] or not r["url"] or "tiktok.com" not in r["url"].lower() or re.search(r"/video/\d+", r["url"]): return
+def embed_de(u):
+    """Dirección del reproductor incrustable de un enlace (Instagram, YouTube, TikTok, Vimeo, Facebook), o "" si no se puede deducir directamente."""
+    u = u or ""
+    if "/share/" in u: return ""
+    m = re.search(r"instagram\.com/(?:[\w.]+/)?(reel|reels|p|tv)/([\w-]+)", u, re.I)
+    if m: return "https://www.instagram.com/%s/%s/embed/" % ("reel" if m.group(1).lower() == "reels" else m.group(1).lower(), m.group(2))
+    m = re.search(r"(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/|v/)|youtu\.be/)([\w-]{6,})", u, re.I)
+    if m: return "https://www.youtube-nocookie.com/embed/" + m.group(1)
+    m = re.search(r"tiktok\.com/[^?#]*/video/(\d+)", u, re.I) or re.search(r"tiktok\.com/v/(\d+)", u, re.I)
+    if m: return "https://www.tiktok.com/embed/v2/" + m.group(1)
+    m = re.search(r"vimeo\.com/(?:video/)?(\d{6,})", u, re.I)
+    if m: return "https://player.vimeo.com/video/" + m.group(1)
+    if re.search(r"facebook\.com/.*(?:reel|videos?|watch)|fb\.watch/", u, re.I): return "https://www.facebook.com/plugins/video.php?show_text=false&href=" + urllib.parse.quote(u, safe="")
+    return ""
+
+def _destino_final(u):
+    """Sigue las redirecciones de un enlace corto o «share» y devuelve la dirección final (o la de «next=» si acaba en un inicio de sesión)."""
+    if not url_publica(u) or es_interna(u): return ""
     try:
-        d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(r["url"], safe=""), headers={"User-Agent": UA}), timeout=12))
-        vid = str(d.get("embed_product_id") or "")
-        if vid.isdigit(): c.execute("UPDATE recetas SET embed=? WHERE id=?", ("https://www.tiktok.com/embed/v2/" + vid, rid))
-    except Exception: pass
+        r = urllib.request.build_opener(_SinRedirPrivada).open(urllib.request.Request(u, headers={"User-Agent": UA, "Cookie": "SOCS=CAI; CONSENT=YES+1"}), timeout=12)
+        fin = r.geturl(); r.close()
+    except Exception: return ""
+    nx = urllib.parse.parse_qs(urllib.parse.urlsplit(fin).query).get("next", [""])[0]
+    return urllib.parse.urljoin(fin, nx) if nx else fin
+
+def resolver_embed(rid):
+    """Guarda en la receta la dirección del reproductor incrustable (columna embed): directa si el enlace lo permite; si no (enlaces cortos de TikTok, «share» de Instagram o
+    Facebook, fb.watch…), siguiendo las redirecciones o preguntando a oEmbed de TikTok. «-» = ya se intentó y no hay visor."""
+    c = A.con(); r = c.execute("SELECT url, embed FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or r["embed"] or not r["url"]: return
+    u = r["url"]; e = embed_de(u)
+    if not e:
+        fin = _destino_final(u)
+        if fin: e = embed_de(fin)
+        if not e and "tiktok.com" in (fin or u).lower():
+            try:
+                d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
+                if str(d.get("embed_product_id") or "").isdigit(): e = "https://www.tiktok.com/embed/v2/" + str(d["embed_product_id"])
+            except Exception: pass
+    c.execute("UPDATE recetas SET embed=? WHERE id=?", (e or "-", rid))
 
 def _meta(h, prop):
     m = re.search(r'<meta[^>]+(?:property|name)=["\']%s["\'][^>]*content=["\']([^"\']*)' % re.escape(prop), h, re.I) or re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']%s["\']' % re.escape(prop), h, re.I)

@@ -37,6 +37,7 @@ def con():
         except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
+        limpiar_migradas()
         sembrar()
     return _C
 
@@ -283,6 +284,29 @@ def token_usuario(t):
 def tokens(email): return [dict(r) | {"id": r["hash"][:10]} for r in con().execute("SELECT hash,nombre,creado,ultimo FROM tokens WHERE usuario=?", (email,))]
 def token_borrar(email, tid): con().execute("DELETE FROM tokens WHERE usuario=? AND substr(hash,1,10)=?", (email, tid))
 
+# ------------------------------------------------------------------ limpieza del texto de pantalla que CookNest dejó pegado en los pasos
+def limpiar_cooknest(pasos, notas, autor):
+    """(pasos, notas, autor, cambiado). Quita «Mis notas / Información nutricional / En tus colecciones…», pasa la «Recomendación» a notas y la «Fuente» a autor."""
+    nuevos, fuente, cambiado = [], "", False
+    for p in pasos:
+        m = re.search(r"Fuente\s+(.+?)\s+En tus colecciones", p)
+        if m and re.search(r"Prote[ií]nas|Carbohidratos|kcal", p): fuente = m.group(1).strip(); cambiado = True; continue
+        nuevos.append(p)
+    if nuevos and re.search(r"Mis notas A[ñn]ade una nota|Informaci[oó]n nutricional|Recomendaciones\s", nuevos[-1]):
+        u = nuevos[-1]; reco = ""
+        m = re.search(r"Recomendaciones\s+(.*?)\s*(?:Mis notas|Informaci[oó]n nutricional|$)", u, re.S)
+        if m: reco = m.group(1).strip()
+        nuevos[-1] = re.split(r"\s*Recomendaciones\s|\s*Mis notas A[ñn]ade|\s*Informaci[oó]n nutricional", u)[0].strip(); cambiado = True
+        if reco and reco not in (notas or ""): notas = ((notas + "\n") if notas else "") + "Recomendación: " + reco
+    nuevos = [p for p in nuevos if p]
+    return nuevos, notas or "", (autor or fuente), cambiado or bool(fuente)
+
+def limpiar_migradas():
+    c = _C
+    for r in c.execute("SELECT id, pasos, notas, autor FROM recetas WHERE pasos LIKE '%Mis notas%' OR pasos LIKE '%En tus colecciones%' OR pasos LIKE '%nutricional%'").fetchall():
+        p, n, a, ch = limpiar_cooknest(json.loads(r["pasos"] or "[]"), r["notas"], r["autor"])
+        if ch: c.execute("UPDATE recetas SET pasos=?, notas=?, autor=? WHERE id=?", (json.dumps(p, ensure_ascii=False), n, a, r["id"]))
+
 # ------------------------------------------------------------------ migración en bloque (p. ej. desde otra app de recetas)
 def _lista(x):
     if isinstance(x, str): x = x.split("\n")
@@ -302,6 +326,7 @@ def migrar(items, email):
                          "tiempo": str(g("tiempo", "time", "total_time")), "raciones": str(g("raciones", "servings", "yield")), "imagen": g("imagen", "image"),
                          "notas": g("notas", "notes", "description"), "ingredientes": _lista(g("ingredientes", "ingredients")), "pasos": _lista(g("pasos", "steps", "instructions")),
                          "texto_original": json.dumps(it, ensure_ascii=False)[:20000]}
+                datos["pasos"], datos["notas"], datos["autor"], _ = limpiar_cooknest(datos["pasos"], datos["notas"], datos["autor"])
                 datos["estado"] = "guardada" if datos["ingredientes"] and datos["pasos"] else "borrador"
                 if not datos["titulo"]: raise ValueError("sin título")
                 r, nueva = crear(datos, email); res["nuevas" if nueva else "ya_existian"] += 1
