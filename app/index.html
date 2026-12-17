@@ -58,10 +58,15 @@ async function lista(){var d=await api("GET","/api/recetas?"+qs({q:E.f.q,recetar
   $("#lista").innerHTML=d.recetas.length?d.recetas.map(function(r){return '<div class="card" data-id="'+r.id+'"><h3>'+esc(r.titulo)+'</h3><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+(r.tipo?'<span class="tag">'+esc(r.tipo)+'</span>':"")+(r.plato?'<span class="tag">'+esc(r.plato)+'</span>':"")+(r.sin_horno?'<span class="tag">sin horno</span>':"")+esc(r.autor?"@"+r.autor+" · ":"")+esc(r.plataforma)+' · '+esc((r.creada||"").slice(0,10))+'</div></div>'}).join(""):'<div class="vacio">Aún no hay recetas aquí.<br>Comparte una desde el móvil con el atajo, o usa ➕ Añadir.</div>';
   document.querySelectorAll(".card[data-id]").forEach(function(c){c.onclick=function(){abrir(c.dataset.id)}})}
 
+function urlEmbed(u){var m;if(!u)return"";
+  if(m=u.match(/instagram\.com\/(reel|reels|p|tv)\/([\w-]+)/i))return"https://www.instagram.com/"+(m[1]==="reels"?"reel":m[1])+"/"+m[2]+"/embed/";
+  if(m=u.match(/tiktok\.com\/[^?#]*\/video\/(\d+)/i))return"https://www.tiktok.com/embed/v2/"+m[1];
+  if(m=u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/i))return"https://www.youtube.com/embed/"+m[1];
+  return""}
 async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$("#hoja");h.hidden=false;h.scrollTop=0;
   h.innerHTML='<button class="btn s" id="cer">← Volver</button><h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+
    (r.imagen?'<img src="'+esc(r.imagen)+'" alt="" referrerpolicy="no-referrer" style="display:block;width:100%;max-width:420px;height:220px;object-fit:cover;border-radius:14px;margin:10px auto 10px 0">':"")+
-   (r.url?'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">Ver original ↗</a></p>':"")+
+   (r.url?(urlEmbed(r.url)?'<iframe src="'+esc(urlEmbed(r.url))+'" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;max-width:420px;height:220px;border:0;border-radius:14px;margin:10px auto 10px 0;background:#fff"></iframe>':'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">Ver original ↗</a></p>'):"")+
    (r.ingredientes.length?'<h3>Ingredientes</h3><ul>'+r.ingredientes.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ul>':"")+
    (r.pasos.length?'<h3>Pasos</h3><ol>'+r.pasos.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ol>':"")+
    (r.notas?'<h3>Notas</h3><p>'+esc(r.notas)+'</p>':"")+
