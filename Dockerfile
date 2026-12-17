@@ -4,8 +4,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -r
  && useradd -r -u 10001 -m recetas && mkdir /data && chown recetas /data
 WORKDIR /app
 COPY app/ /app/
-USER recetas
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 ENV PYTHONUNBUFFERED=1 DATA_DIR=/data PORT=8080
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3)"
-CMD ["python", "-I", "/app/servidor.py"]
+ENTRYPOINT ["/entrypoint.sh"]
