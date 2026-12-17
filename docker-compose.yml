@@ -11,7 +11,8 @@ services:
     environment:
       # Acceso (obligatorias: sin ellas la app no arranca)
       - JWT_SECRET=${JWT_SECRET:?define JWT_SECRET en las variables del stack}
-      - ALLOWED_EMAILS=${ALLOWED_EMAILS:?define ALLOWED_EMAILS (correos que pueden crear cuenta, separados por comas)}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:?define ADMIN_EMAIL (correo del administrador, que invita al resto de usuarios)}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
       - APP_URL=${APP_URL:?define APP_URL (dirección pública, para los enlaces de los correos)}
       # Correo (una de las dos formas; sin ninguna, los enlaces salen en el registro del contenedor)
       - CENTRAL_EMAIL_URL=${CENTRAL_EMAIL_URL:-}

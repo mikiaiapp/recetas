@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Almacén de «Recetas» (SQLite en DATA_DIR). Una receta existe una sola vez (se identifica por su enlace de origen) y se asocia a uno o varios
+recetarios (el propio de cada usuario o los genéricos compartidos); todos los usuarios ven todas las recetas."""
+import json, os, random, re, sqlite3, threading, time, urllib.parse
+
+DB = os.path.join(os.environ.get("DATA_DIR", "/data"), "recetas.db")
+CERROJO = threading.RLock()
+_C = None
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS recetas(id INTEGER PRIMARY KEY, url TEXT UNIQUE, titulo TEXT NOT NULL, autor TEXT DEFAULT '', plataforma TEXT DEFAULT '',
+  imagen TEXT DEFAULT '', tiempo TEXT DEFAULT '', raciones TEXT DEFAULT '', ingredientes TEXT DEFAULT '[]', pasos TEXT DEFAULT '[]', notas TEXT DEFAULT '',
+  tipo TEXT DEFAULT '', plato TEXT DEFAULT '', sin_horno INTEGER DEFAULT 0, estado TEXT DEFAULT 'guardada', texto_original TEXT DEFAULT '',
+  creada_por TEXT DEFAULT '', creada TEXT);
+CREATE TABLE IF NOT EXISTS recetarios(id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, propietario TEXT);        -- propietario NULL = genérico
+CREATE TABLE IF NOT EXISTS recetario_receta(recetario_id INTEGER, receta_id INTEGER, por TEXT, fecha TEXT, PRIMARY KEY(recetario_id, receta_id));
+CREATE TABLE IF NOT EXISTS descubrir(id INTEGER PRIMARY KEY, clave TEXT UNIQUE, datos TEXT, tanda TEXT);
+CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
+CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
+"""
+
+def con():
+    global _C
+    if _C is None:
+        os.makedirs(os.path.dirname(DB), exist_ok=True)
+        _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
+        _C.executescript(ESQUEMA)
+        sembrar()
+    return _C
+
+def ahora(): return time.strftime("%Y-%m-%d %H:%M")
+
+def sembrar():
+    """Carga las recetas de impacto iniciales en «Descubrir» (solo si está vacío)."""
+    c = _C
+    if c.execute("SELECT COUNT(*) FROM descubrir").fetchone()[0]: return
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "descubrir_semilla.json")
+    if not os.path.exists(f): return
+    for r in json.load(open(f, encoding="utf-8")):
+        c.execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda) VALUES(?,?,?)", (r["id"], json.dumps(r, ensure_ascii=False), "semilla"))
+
+# ------------------------------------------------------------------ enlaces
+def normalizar_url(u):
+    u = (u or "").strip()
+    if not re.match(r"https?://", u, re.I): return ""
+    p = urllib.parse.urlsplit(u); host = p.netloc.lower().removeprefix("www.")
+    claves = {"v", "id", "story_fbid", "p"} if p.query and ("youtube" in host or "facebook" in host) else set()
+    q = urllib.parse.urlencode([(k, v) for k, v in urllib.parse.parse_qsl(p.query) if k in claves])
+    return urllib.parse.urlunsplit((p.scheme.lower(), host, p.path.rstrip("/") or "/", q, ""))
+
+def plataforma(u):
+    h = urllib.parse.urlsplit(u).netloc.lower()
+    for k, n in (("instagram", "Instagram"), ("tiktok", "TikTok"), ("youtube", "YouTube"), ("youtu.be", "YouTube"), ("facebook", "Facebook"), ("pinterest", "Pinterest"), ("twitter", "X"), ("x.com", "X")):
+        if k in h: return n
+    return "Web" if h else ""
+
+# ------------------------------------------------------------------ recetarios
+def recetario_propio(email):
+    with CERROJO:
+        c = con(); r = c.execute("SELECT id FROM recetarios WHERE propietario=?", (email,)).fetchone()
+        if r: return r["id"]
+        return c.execute("INSERT INTO recetarios(nombre, propietario) VALUES(?,?)", ("Recetario de " + email.split("@")[0].capitalize(), email)).lastrowid
+
+def recetarios(email):
+    recetario_propio(email); c = con()
+    return [dict(r, mio=(r["propietario"] == email), generico=r["propietario"] is None, total=c.execute("SELECT COUNT(*) FROM recetario_receta WHERE recetario_id=?", (r["id"],)).fetchone()[0])
+            for r in c.execute("SELECT * FROM recetarios ORDER BY (propietario IS NOT NULL), nombre")]
+
+def crear_generico(nombre):
+    nombre = (nombre or "").strip()[:60]
+    if not nombre: raise ValueError("nombre vacío")
+    with CERROJO: return con().execute("INSERT INTO recetarios(nombre, propietario) VALUES(?,NULL)", (nombre,)).lastrowid
+
+def asociar(receta_id, recetario_id, email):
+    con().execute("INSERT OR IGNORE INTO recetario_receta VALUES(?,?,?,?)", (recetario_id, receta_id, email, ahora()))
+
+def fijar_recetarios(receta_id, ids, email):
+    """Deja la receta asociada exactamente a «ids» entre los recetarios que el usuario puede tocar (el suyo y los genéricos); los ajenos no se tocan."""
+    with CERROJO:
+        c = con(); recetario_propio(email)
+        editables = {r["id"] for r in c.execute("SELECT id FROM recetarios WHERE propietario IS NULL OR propietario=?", (email,))}
+        ids = {int(i) for i in ids} & editables
+        for rid in editables:
+            if rid in ids: asociar(receta_id, rid, email)
+            else: c.execute("DELETE FROM recetario_receta WHERE recetario_id=? AND receta_id=?", (rid, receta_id))
+
+# ------------------------------------------------------------------ recetas
+CAMPOS = ("titulo", "autor", "plataforma", "imagen", "tiempo", "raciones", "notas", "tipo", "plato", "estado", "texto_original")
+def _fila(r, c=None):
+    d = dict(r); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
+    d.pop("texto_original", None)
+    d["recetarios"] = [x["recetario_id"] for x in con().execute("SELECT recetario_id FROM recetario_receta WHERE receta_id=?", (d["id"],))]
+    return d
+
+def crear(datos, email):
+    """Crea la receta (o devuelve la que ya existe con el mismo enlace, asociándola al recetario del usuario). Devuelve (receta, creada_nueva)."""
+    with CERROJO:
+        c = con(); url = normalizar_url(datos.get("url"))
+        if url:
+            r = c.execute("SELECT * FROM recetas WHERE url=?", (url,)).fetchone()
+            if r: asociar(r["id"], recetario_propio(email), email); return _fila(r), False
+        titulo = (datos.get("titulo") or "").strip()[:200] or "Receta sin título"
+        rid = c.execute("INSERT INTO recetas(url,titulo,autor,plataforma,imagen,tiempo,raciones,ingredientes,pasos,notas,tipo,plato,sin_horno,estado,texto_original,creada_por,creada) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (url or None, titulo, (datos.get("autor") or "")[:80], datos.get("plataforma") or plataforma(url), (datos.get("imagen") or "")[:500], (datos.get("tiempo") or "")[:200], (datos.get("raciones") or "")[:60],
+             json.dumps(list(datos.get("ingredientes") or [])[:80], ensure_ascii=False), json.dumps(list(datos.get("pasos") or [])[:80], ensure_ascii=False), (datos.get("notas") or "")[:2000],
+             datos.get("tipo") or "", datos.get("plato") or "", 1 if datos.get("sin_horno") else 0, datos.get("estado") or "guardada", (datos.get("texto_original") or "")[:20000], email, ahora())).lastrowid
+        asociar(rid, recetario_propio(email), email)
+        return _fila(c.execute("SELECT * FROM recetas WHERE id=?", (rid,)).fetchone()), True
+
+def obtener(rid):
+    r = con().execute("SELECT * FROM recetas WHERE id=?", (rid,)).fetchone()
+    return _fila(r) if r else None
+
+def editar(rid, datos):
+    with CERROJO:
+        c = con()
+        if not c.execute("SELECT 1 FROM recetas WHERE id=?", (rid,)).fetchone(): return None
+        for k in CAMPOS:
+            if k in datos and k != "texto_original": c.execute(f"UPDATE recetas SET {k}=? WHERE id=?", (str(datos[k])[:2000], rid))
+        if "sin_horno" in datos: c.execute("UPDATE recetas SET sin_horno=? WHERE id=?", (1 if datos["sin_horno"] else 0, rid))
+        for k in ("ingredientes", "pasos"):
+            if k in datos: c.execute(f"UPDATE recetas SET {k}=? WHERE id=?", (json.dumps([str(x)[:500] for x in datos[k]][:80], ensure_ascii=False), rid))
+        return obtener(rid)
+
+def borrar(rid):
+    with CERROJO:
+        c = con(); c.execute("DELETE FROM recetario_receta WHERE receta_id=?", (rid,)); c.execute("DELETE FROM recetas WHERE id=?", (rid,))
+
+def listar(q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", limite=300):
+    sql, a = "SELECT DISTINCT r.* FROM recetas r", []
+    if recetario: sql += " JOIN recetario_receta x ON x.receta_id=r.id AND x.recetario_id=?"; a.append(int(recetario))
+    cond = []
+    if q:
+        for t in q.lower().split():
+            cond.append("(lower(r.titulo||' '||r.autor||' '||r.ingredientes||' '||r.notas) LIKE ?)"); a.append("%" + t + "%")
+    if tipo: cond.append("r.tipo=?"); a.append(tipo)
+    if plato: cond.append("r.plato=?"); a.append(plato)
+    if sin_horno: cond.append("r.sin_horno=1")
+    if estado: cond.append("r.estado=?"); a.append(estado)
+    if cond: sql += " WHERE " + " AND ".join(cond)
+    sql += " ORDER BY r.id DESC LIMIT ?"; a.append(limite)
+    out = []
+    for r in con().execute(sql, a):
+        d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); out.append(d)
+    return out
+
+def aleatoria(**f):
+    l = listar(limite=2000, **f); return random.choice(l) if l else None
+
+# ------------------------------------------------------------------ Descubrir (recetas de impacto) y estrellas
+def descubrir(email, tipo="", plato="", sin_horno=False, q=""):
+    c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
+    for r in c.execute("SELECT * FROM descubrir ORDER BY id"):
+        d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
+        if tipo and d.get("type") != tipo: continue
+        if plato and d.get("course") != plato: continue
+        if sin_horno and not d.get("sinHorno"): continue
+        if q and not all(t in (d.get("title", "") + " " + d.get("author", "") + " " + " ".join(d.get("ing", []))).lower() for t in q.lower().split()): continue
+        out.append(d)
+    return out
+
+def estrella(did, email):
+    """Marca/desmarca. Al marcar, la receta pasa al recetario del usuario (sin duplicarla si ya existe por su enlace). Devuelve (marcada, receta_id)."""
+    with CERROJO:
+        c = con(); r = c.execute("SELECT * FROM descubrir WHERE id=?", (did,)).fetchone()
+        if not r: raise ValueError("no existe")
+        d = json.loads(r["datos"]); url = "https://www.instagram.com/reel/%s" % d["id"]
+        if c.execute("SELECT 1 FROM estrellas WHERE usuario=? AND descubrir_id=?", (email, did)).fetchone():
+            c.execute("DELETE FROM estrellas WHERE usuario=? AND descubrir_id=?", (email, did))
+            x = c.execute("SELECT id FROM recetas WHERE url=?", (normalizar_url(url),)).fetchone()
+            if x: c.execute("DELETE FROM recetario_receta WHERE recetario_id=? AND receta_id=?", (recetario_propio(email), x["id"]))
+            return False, x["id"] if x else None
+        c.execute("INSERT OR IGNORE INTO estrellas VALUES(?,?)", (email, did))
+        rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": "Instagram", "tiempo": d.get("time", ""),
+                        "ingredientes": d.get("ing", []), "pasos": d.get("steps", []), "notas": " ".join(x for x in (d.get("why"), d.get("note")) if x),
+                        "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno")}, email)
+        return True, rec["id"]
+
+# ------------------------------------------------------------------ tokens del atajo
+def token_nuevo(email, nombre):
+    import hashlib, secrets
+    t = "rct_" + secrets.token_urlsafe(32); h = hashlib.sha256(t.encode()).hexdigest()
+    con().execute("INSERT INTO tokens VALUES(?,?,?,?,NULL)", (h, email, (nombre or "Atajo del iPhone")[:60], ahora())); return t
+
+def token_usuario(t):
+    import hashlib
+    if not t or not t.startswith("rct_"): return None
+    h = hashlib.sha256(t.encode()).hexdigest(); r = con().execute("SELECT usuario FROM tokens WHERE hash=?", (h,)).fetchone()
+    if r: con().execute("UPDATE tokens SET ultimo=? WHERE hash=?", (ahora(), h)); return r["usuario"]
+
+def tokens(email): return [dict(r) | {"id": r["hash"][:10]} for r in con().execute("SELECT hash,nombre,creado,ultimo FROM tokens WHERE usuario=?", (email,))]
+def token_borrar(email, tid): con().execute("DELETE FROM tokens WHERE usuario=? AND substr(hash,1,10)=?", (email, tid))

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Importar una receta desde un enlace (y, si el atajo lo envía, el texto compartido). Capas: texto compartido → metadatos de la página
+(JSON-LD «Recipe», og:*) → IA (Gemini) que lo estructura. Si no sale una receta fiable, se devuelve un borrador (título y enlace) y nunca se inventa nada."""
+import html, ipaddress, json, os, re, socket, urllib.parse, urllib.request
+import almacen as A
+
+CLAVE_IA = os.environ.get("GEMINI_API_KEY", "")
+MODELO = os.environ.get("RECETAS_IA_MODELO", "gemini-2.5-flash")
+UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+def url_publica(u):
+    """Solo http/https hacia direcciones públicas (evita que la app lea la red local)."""
+    p = urllib.parse.urlsplit(u)
+    if p.scheme not in ("http", "https") or not p.hostname: return False
+    try:
+        for i in socket.getaddrinfo(p.hostname, None):
+            ip = ipaddress.ip_address(i[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast: return False
+    except Exception: return False
+    return True
+
+def es_interna(u):
+    """True si el enlace apunta a una dirección privada o local (nunca se guarda ni se descarga)."""
+    h = urllib.parse.urlsplit(u).hostname or ""
+    try:
+        for i in socket.getaddrinfo(h, None):
+            ip = ipaddress.ip_address(i[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast: return True
+    except Exception: return False
+    return False
+
+class _SinRedirPrivada(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not url_publica(newurl): raise urllib.error.URLError("redirección no permitida")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def descargar(u):
+    if not url_publica(u): return ""
+    try:
+        op = urllib.request.build_opener(_SinRedirPrivada)
+        r = op.open(urllib.request.Request(u, headers={"User-Agent": UA, "Accept-Language": "es,en;q=0.8"}), timeout=15)
+        if "html" not in (r.headers.get("Content-Type") or "html"): return ""
+        return r.read(1_500_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
+    except Exception: return ""
+
+def _meta(h, prop):
+    m = re.search(r'<meta[^>]+(?:property|name)=["\']%s["\'][^>]*content=["\']([^"\']*)' % re.escape(prop), h, re.I) or re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']%s["\']' % re.escape(prop), h, re.I)
+    return html.unescape(m.group(1)).strip() if m else ""
+
+def _buscar_recipe(o):
+    if isinstance(o, list):
+        for x in o:
+            r = _buscar_recipe(x)
+            if r: return r
+    elif isinstance(o, dict):
+        t = o.get("@type"); t = t if isinstance(t, list) else [t]
+        if "Recipe" in t: return o
+        return _buscar_recipe(o.get("@graph") or list(o.values()))
+    return None
+
+def _texto(x):
+    if isinstance(x, str): return html.unescape(re.sub(r"<[^>]+>", " ", x)).strip()
+    if isinstance(x, dict): return _texto(x.get("text") or x.get("name") or "")
+    return ""
+
+def _pasos(x):
+    out = []
+    for p in x if isinstance(x, list) else [x]:
+        if isinstance(p, dict) and p.get("itemListElement"): out += _pasos(p["itemListElement"])
+        elif p: out.append(_texto(p))
+    return [s for s in out if s]
+
+def json_ld(h):
+    for m in re.finditer(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', h, re.S | re.I):
+        try: r = _buscar_recipe(json.loads(m.group(1)))
+        except Exception: continue
+        if r:
+            img = r.get("image"); img = img[0] if isinstance(img, list) and img else img; img = img.get("url") if isinstance(img, dict) else img
+            return {"titulo": _texto(r.get("name")), "imagen": img if isinstance(img, str) else "", "autor": _texto(r.get("author")), "raciones": _texto(r.get("recipeYield") if not isinstance(r.get("recipeYield"), list) else r["recipeYield"][0]),
+                    "ingredientes": [_texto(i) for i in r.get("recipeIngredient") or []], "pasos": _pasos(r.get("recipeInstructions") or [])}
+
+def ia(texto, url):
+    """Pide a Gemini la receta en JSON. Solo con lo que hay en el texto: si no hay receta, devuelve vacío."""
+    if not CLAVE_IA: return None
+    consigna = ("Eres un extractor de recetas. Del texto siguiente (pie de un vídeo o página de cocina, en cualquier idioma) extrae la receta EN ESPAÑOL. "
+                "Usa SOLO lo que aparece en el texto; no inventes ingredientes, cantidades ni pasos. Si no hay receta, devuelve ingredientes y pasos vacíos. "
+                'Responde únicamente JSON con las claves: titulo, ingredientes (lista de textos), pasos (lista de textos), tiempo, raciones, tipo ("salado" o "dulce"), '
+                'plato ("entrante","primero","segundo","postre" u otro vacío), sin_horno (true/false).\n\nEnlace: %s\n\nTexto:\n%s' % (url, texto[:12000]))
+    try:
+        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": [{"text": consigna}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        t = json.load(urllib.request.urlopen(r, timeout=45))["candidates"][0]["content"]["parts"][0]["text"]
+        d = json.loads(t); return d if isinstance(d, dict) else None
+    except Exception as e:
+        print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
+
+def importar(url, texto, email):
+    """Devuelve (receta, nueva, mensaje)."""
+    url = A.normalizar_url(url)
+    if not url and not (texto or "").strip(): raise ValueError("falta el enlace o el texto")
+    if url and es_interna(url): raise ValueError("enlace no permitido")
+    if url:
+        ya = A.con().execute("SELECT id FROM recetas WHERE url=?", (url,)).fetchone()
+        if ya: r, _ = A.crear({"url": url}, email); return r, False, "Ya estaba guardada: la he añadido a tu recetario."
+    pagina = descargar(url) if url else ""
+    datos = json_ld(pagina) if pagina else None
+    og = {"titulo": _meta(pagina, "og:title") or _meta(pagina, "twitter:title"), "desc": _meta(pagina, "og:description") or _meta(pagina, "description"), "imagen": _meta(pagina, "og:image")} if pagina else {}
+    base = (texto or "").strip()
+    if not (datos and datos["ingredientes"] and datos["pasos"]):
+        fuente = "\n".join(x for x in (base, og.get("titulo"), og.get("desc")) if x)
+        res = ia(fuente, url) if len(fuente) > 40 else None
+        if res and res.get("ingredientes") and res.get("pasos"): datos = {**(datos or {}), **{k: v for k, v in res.items() if v not in (None, "", [])}}
+        elif not datos: datos = None
+    nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + og.get("desc", ""))[:20000]}
+    if datos:
+        nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen") if datos.get(k)})
+    nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base else "") or url
+    ok = bool(nuevo.get("ingredientes") and nuevo.get("pasos"))
+    nuevo["estado"] = "guardada" if ok else "borrador"
+    r, creada = A.crear(nuevo, email)
+    return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."

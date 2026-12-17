@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Servidor de «Recetas»: recetario compartido con usuarios (2FA obligatorio, claves de acceso, registro solo por invitación; ver usuarios.py).
+Solo biblioteca estándar de Python (más «webauthn» para las claves de acceso). Si faltan ADMIN_EMAIL, APP_URL o JWT_SECRET no arranca."""
+import json, os, sys, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import usuarios as U, almacen as A, importar as I
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+def leer(n): return open(os.path.join(AQUI, n), "rb").read()
+MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
+              "display": "standalone", "background_color": "#f7f3ec", "theme_color": "#1d4636",
+              "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+
+class H(BaseHTTPRequestHandler):
+    server_version = "Recetas"
+    def log_message(self, fmt, *a): pass
+
+    def _resp(self, cod, cuerpo, tipo="application/json", extra=None):
+        b = cuerpo if isinstance(cuerpo, bytes) else cuerpo.encode("utf-8")
+        self.send_response(cod); self.send_header("Content-Type", tipo); self.send_header("Content-Length", str(len(b)))
+        if not any(k.lower() == "cache-control" for k in (extra or {})): self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("X-Frame-Options", "DENY"); self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in (extra or {}).items(): self.send_header(k, v)
+        if getattr(self, "_renovar", None): self.send_header("Set-Cookie", self._renovar)
+        self.end_headers(); self.wfile.write(b)
+    def _json(self, obj, cod=200): return self._resp(cod, json.dumps(obj, ensure_ascii=False))
+    def _err(self, msg, cod=400): return self._json({"ok": False, "error": msg}, cod)
+
+    def _usuario(self, permitir_token=False):
+        if permitir_token:
+            a = self.headers.get("Authorization", "")
+            if a.startswith("Bearer "): return A.token_usuario(a[7:].strip())
+        return U.sesion(self)
+    def _auth(self, permitir_token=False):
+        self._renovar = None; e = self._usuario(permitir_token)
+        if e: return e
+        if self.command == "GET" and not self.path.startswith("/api"): self._resp(302, "", "text/plain", {"Location": "/login"})
+        else: self._err("sesión no iniciada", 401)
+        return None
+    def _cuerpo(self, maximo=200_000):
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        if not 0 < n < maximo: raise ValueError("cuerpo no válido")
+        d = json.loads(self.rfile.read(n)); 
+        if not isinstance(d, dict): raise ValueError("cuerpo no válido")
+        return d
+
+    def do_GET(self):
+        self._renovar = None; ruta = self.path.split("?")[0]; q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+        if ruta == "/healthz": return self._resp(200, '{"ok":true}')
+        if ruta in ("/icon.png", "/icon-192.png", "/favicon.png"): return self._resp(200, leer(ruta[1:]), "image/png", {"Cache-Control": "public, max-age=86400"})
+        if ruta == "/favicon.ico": return self._resp(302, "", "text/plain", {"Location": "/favicon.png"})
+        if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")
+        if ruta == "/ptr.js": return self._resp(200, leer("pull_to_refresh.js"), "application/javascript; charset=utf-8", {"Cache-Control": "public, max-age=3600"})
+        if U.get(self, ruta, self.path.partition("?")[2]): return
+        e = self._auth()
+        if not e: return
+        try:
+            if ruta in ("/", "/index.html"):
+                return self._resp(200, leer("index.html").replace(b"<!--USUARIO-->", ("<script>window.APP_USER=" + json.dumps({"email": e, "admin": U.es_admin(e)}).replace("</", "<\\/") + "</script>").encode(), 1), "text/html; charset=utf-8")
+            if ruta == "/api/recetarios": return self._json({"ok": True, "recetarios": A.recetarios(e), "propio": A.recetario_propio(e)})
+            filtros = dict(tipo=q.get("tipo", ""), plato=q.get("plato", ""), sin_horno=q.get("sin_horno") == "1")
+            if ruta == "/api/recetas": return self._json({"ok": True, "recetas": A.listar(q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), **filtros)})
+            if ruta == "/api/aleatoria":
+                r = A.aleatoria(recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"]) if r else None})
+            if ruta.startswith("/api/receta/"):
+                r = A.obtener(int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
+            if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
+            if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
+            if ruta == "/api/usuarios" and U.es_admin(e):
+                us = U.leer(); inv = U.invitados()
+                return self._json({"ok": True, "usuarios": sorted(us), "invitados": sorted(k for k in inv if k not in us)})
+        except (ValueError, IndexError) as x: return self._err(str(x)[:200])
+        self._resp(404, "no encontrado", "text/plain; charset=utf-8")
+
+    def do_DELETE(self):
+        self._renovar = None
+        if U.delete(self, self.path): return
+        e = self._auth()
+        if not e: return
+        ruta = self.path.split("?")[0]
+        try:
+            if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
+            if ruta.startswith("/api/receta/"):
+                rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid)
+                if not r: return self._err("no existe", 404)
+                if not (U.es_admin(e) or r["creada_por"] == e): return self._err("solo quien la creó o el administrador puede borrarla del todo; puedes quitarla de tus recetarios", 403)
+                A.borrar(rid); return self._json({"ok": True})
+        except (ValueError, IndexError) as x: return self._err(str(x)[:200])
+        self._err("no encontrado", 404)
+
+    def do_PUT(self):
+        e = self._auth()
+        if not e: return
+        try:
+            if self.path.startswith("/api/receta/"):
+                r = A.editar(int(self.path.split("?")[0].rsplit("/", 1)[1]), self._cuerpo()); return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
+        except (ValueError, IndexError) as x: return self._err(str(x)[:200])
+        self._err("no encontrado", 404)
+
+    def do_POST(self):
+        self._renovar = None
+        if U.post(self, self.path): return
+        ruta = self.path.split("?")[0]
+        e = self._auth(permitir_token=(ruta in ("/api/importar", "/api/ping")))
+        if not e: return
+        try:
+            if ruta == "/api/ping": return self._json({"ok": True, "usuario": e})
+            if ruta == "/api/importar":
+                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e)
+                return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
+            if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
+                rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid)})
+            if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico(self._cuerpo().get("nombre"))})
+            if ruta.startswith("/api/descubrir/") and ruta.endswith("/estrella"):
+                m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
+            if ruta == "/api/atajo": return self._json({"ok": True, "token": A.token_nuevo(e, self._cuerpo().get("nombre")), "url": U.URL})
+            if ruta == "/api/invitar":
+                if not U.es_admin(e): return self._err("solo el administrador puede invitar", 403)
+                c = (self._cuerpo().get("email") or "").strip().lower()
+                if not U.correo_valido(c): return self._err("correo no válido")
+                U.invitar(c, e); return self._json({"ok": True})
+        except (ValueError, IndexError) as x: return self._err(str(x)[:200])
+        except Exception as x: print("[recetas] error", type(x).__name__, str(x)[:120], flush=True); return self._err("error interno", 500)
+        self._err("no encontrado", 404)
+
+def main():
+    if not (U.activo() and U.ADMIN):
+        print("Recetas: faltan ADMIN_EMAIL, APP_URL o JWT_SECRET (defínelas en las variables del stack). No arranco.", flush=True); sys.exit(1)
+    A.con(); puerto = int(os.environ.get("PORT") or 8080)
+    print(f"Recetas escuchando en el puerto {puerto} · administrador: {U.ADMIN}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
+
+if __name__ == "__main__": main()
