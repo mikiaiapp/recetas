@@ -63,6 +63,17 @@ def localizar_imagen(rid):
     for u in cand:
         if A.guardar_imagen(rid, descargar_bytes(u)): return
 
+def resolver_embed(rid):
+    """TikTok: los enlaces que se comparten suelen ser cortos (vm.tiktok.com/…, tiktok.com/t/…) y no llevan el identificador del vídeo. Se pregunta a oEmbed
+    de TikTok, que lo devuelve, y se guarda la dirección del reproductor incrustable (una sola vez por receta)."""
+    c = A.con(); r = c.execute("SELECT url, embed FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or r["embed"] or not r["url"] or "tiktok.com" not in r["url"].lower() or re.search(r"/video/\d+", r["url"]): return
+    try:
+        d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(r["url"], safe=""), headers={"User-Agent": UA}), timeout=12))
+        vid = str(d.get("embed_product_id") or "")
+        if vid.isdigit(): c.execute("UPDATE recetas SET embed=? WHERE id=?", ("https://www.tiktok.com/embed/v2/" + vid, rid))
+    except Exception: pass
+
 def _meta(h, prop):
     m = re.search(r'<meta[^>]+(?:property|name)=["\']%s["\'][^>]*content=["\']([^"\']*)' % re.escape(prop), h, re.I) or re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']%s["\']' % re.escape(prop), h, re.I)
     return html.unescape(m.group(1)).strip() if m else ""
@@ -140,6 +151,6 @@ def importar(url, texto, email):
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
     if creada:
-        try: localizar_imagen(r["id"]); r = A.obtener(r["id"], email)
+        try: resolver_embed(r["id"]); localizar_imagen(r["id"]); r = A.obtener(r["id"], email)
         except Exception: pass
     return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."

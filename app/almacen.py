@@ -28,8 +28,9 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        try: _C.execute("ALTER TABLE recetas ADD COLUMN img_intento INTEGER DEFAULT 0")
-        except sqlite3.OperationalError: pass
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''"):
+            try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
+            except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
         sembrar()
