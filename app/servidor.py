@@ -75,6 +75,8 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
                 b, ct = A.leer_imagen(rid)
                 return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
+            if ruta == "/api/fuentes": return self._json({"ok": True, "fuentes": A.fuentes(e)})
+            if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
             if ruta == "/api/usuarios":
@@ -90,6 +92,7 @@ class H(BaseHTTPRequestHandler):
         if not e: return
         ruta = self.path.split("?")[0]
         try:
+            if ruta.startswith("/api/fuentes/"): A.fuente_baja(e, int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True})
             if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
             if ruta.startswith("/api/receta/"):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
@@ -133,6 +136,9 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico(self._cuerpo().get("nombre"), e)})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/estrella"):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
+            if ruta == "/api/fuentes":
+                url = (self._cuerpo().get("url") or "").strip(); feed, nombre = I.resolver_fuente(url); A.fuente_alta(e, url, feed, nombre); return self._json({"ok": True, "nombre": nombre})
+            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e)})
             if ruta == "/api/atajo": return self._json({"ok": True, "token": A.token_nuevo(e, self._cuerpo().get("nombre")), "url": U.URL})
             if ruta == "/api/invitar":
                 c = (self._cuerpo().get("email") or "").strip().lower()

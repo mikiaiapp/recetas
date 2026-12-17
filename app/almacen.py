@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS recetas(id INTEGER PRIMARY KEY, espacio INTEGER NOT N
 CREATE TABLE IF NOT EXISTS recetarios(id INTEGER PRIMARY KEY, espacio INTEGER NOT NULL, nombre TEXT NOT NULL, propietario TEXT);        -- propietario NULL = genérico
 CREATE TABLE IF NOT EXISTS recetario_receta(recetario_id INTEGER, receta_id INTEGER, por TEXT, fecha TEXT, PRIMARY KEY(recetario_id, receta_id));
 CREATE TABLE IF NOT EXISTS descubrir(id INTEGER PRIMARY KEY, clave TEXT UNIQUE, datos TEXT, tanda TEXT);
+CREATE TABLE IF NOT EXISTS fuentes(id INTEGER PRIMARY KEY, espacio INTEGER NOT NULL, url TEXT, feed TEXT NOT NULL, nombre TEXT, UNIQUE(espacio, feed));
+CREATE TABLE IF NOT EXISTS vistas(espacio INTEGER, clave TEXT, PRIMARY KEY(espacio, clave));
 CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
 """
@@ -31,6 +33,8 @@ def con():
         for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
+        try: _C.execute("ALTER TABLE descubrir ADD COLUMN espacio INTEGER")
+        except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
         sembrar()
@@ -215,7 +219,8 @@ def aleatoria(email, **f):
 # ------------------------------------------------------------------ Descubrir (recetas de impacto) y estrellas
 def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
     c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
-    for r in c.execute("SELECT * FROM descubrir ORDER BY id"):
+    esp = espacio(email)
+    for r in c.execute("SELECT * FROM descubrir WHERE espacio IS NULL OR espacio=? ORDER BY (espacio IS NULL), CASE WHEN espacio IS NULL THEN id ELSE -id END", (esp,)):
         d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
         d["cat"] = "" if d.get("type") == "dulce" else categoria_de(d.get("title", ""), d.get("ing", []))
         if categoria and d["cat"] != categoria: continue
@@ -229,16 +234,16 @@ def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
 def estrella(did, email):
     """Marca/desmarca. Al marcar, la receta pasa al recetario del usuario (sin duplicarla si ya existe por su enlace). Devuelve (marcada, receta_id)."""
     with CERROJO:
-        c = con(); r = c.execute("SELECT * FROM descubrir WHERE id=?", (did,)).fetchone()
+        c = con(); r = c.execute("SELECT * FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, espacio(email))).fetchone()
         if not r: raise ValueError("no existe")
-        d = json.loads(r["datos"]); url = "https://www.instagram.com/reel/%s" % d["id"]
+        d = json.loads(r["datos"]); url = d.get("url") or "https://www.instagram.com/reel/%s" % d["id"]
         if c.execute("SELECT 1 FROM estrellas WHERE usuario=? AND descubrir_id=?", (email, did)).fetchone():
             c.execute("DELETE FROM estrellas WHERE usuario=? AND descubrir_id=?", (email, did))
             x = c.execute("SELECT id FROM recetas WHERE espacio=? AND url=?", (espacio(email), normalizar_url(url))).fetchone()
             if x: c.execute("DELETE FROM recetario_receta WHERE recetario_id=? AND receta_id=?", (recetario_propio(email), x["id"]))
             return False, x["id"] if x else None
         c.execute("INSERT OR IGNORE INTO estrellas VALUES(?,?)", (email, did))
-        rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": "Instagram", "tiempo": d.get("time", ""),
+        rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": plataforma(url), "tiempo": d.get("time", ""),
                         "ingredientes": d.get("ing", []), "pasos": d.get("steps", []), "notas": " ".join(x for x in (d.get("why"), d.get("note")) if x),
                         "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno")}, email)
         return True, rec["id"]
@@ -318,3 +323,16 @@ def pendientes_imagen(n=5):
 
 def pendientes_etiqueta(n=3):
     return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (tipo='' OR plato='' OR categoria='' OR tipo IS NULL OR plato IS NULL OR categoria IS NULL) AND COALESCE(etiq_intento,0)<2 AND titulo<>'Nueva receta' ORDER BY id DESC LIMIT ?", (n,))]
+
+# ------------------------------------------------------------------ fuentes de Descubrir (canales de YouTube, blogs con RSS) propias de cada espacio
+def fuentes(email): return [dict(r) for r in con().execute("SELECT id, url, feed, nombre FROM fuentes WHERE espacio=? ORDER BY id", (espacio(email),))]
+def fuente_alta(email, url, feed, nombre):
+    with CERROJO:
+        c = con(); esp = espacio(email)
+        if c.execute("SELECT COUNT(*) FROM fuentes WHERE espacio=?", (esp,)).fetchone()[0] >= 20: raise ValueError("máximo 20 fuentes")
+        c.execute("INSERT OR IGNORE INTO fuentes(espacio,url,feed,nombre) VALUES(?,?,?,?)", (esp, url[:300], feed[:300], (nombre or feed)[:100]))
+def fuente_baja(email, fid): con().execute("DELETE FROM fuentes WHERE id=? AND espacio=?", (fid, espacio(email)))
+def vista(esp, clave): return bool(con().execute("SELECT 1 FROM vistas WHERE espacio=? AND clave=?", (esp, clave)).fetchone() or con().execute("SELECT 1 FROM recetas WHERE espacio=? AND url=?", (esp, normalizar_url(clave))).fetchone())
+def marcar_vista(esp, clave): con().execute("INSERT OR IGNORE INTO vistas VALUES(?,?)", (esp, clave))
+def descubrir_nuevo(esp, clave, datos):
+    con().execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda, espacio) VALUES(?,?,?,?)", (clave, json.dumps(datos, ensure_ascii=False), time.strftime("%Y-%m-%d"), esp))

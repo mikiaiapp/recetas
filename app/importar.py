@@ -202,3 +202,100 @@ def importar(url, texto, email):
         try: resolver_embed(r["id"]); localizar_imagen(r["id"]); r = A.obtener(r["id"], email)
         except Exception: pass
     return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
+
+
+# ------------------------------------------------------------------ Descubrir por cuenta propia: feeds RSS/Atom (canales de YouTube, blogs de cocina)
+import xml.etree.ElementTree as ET, threading, time
+COOKIES = "SOCS=CAI; CONSENT=YES+1"
+def _get(u, maximo=2_000_000):
+    if not u or not url_publica(u): return ""
+    try:
+        r = urllib.request.build_opener(_SinRedirPrivada).open(urllib.request.Request(u, headers={"User-Agent": UA, "Cookie": COOKIES, "Accept-Language": "es,en;q=0.8"}), timeout=15)
+        return r.read(maximo).decode(r.headers.get_content_charset() or "utf-8", "replace")
+    except Exception: return ""
+
+def _xml(texto):
+    if not texto or "<!DOCTYPE" in texto[:3000].upper() or "<!ENTITY" in texto.upper(): return None
+    try: return ET.fromstring(texto.encode("utf-8"))
+    except Exception: return None
+def _t(el, *rutas):
+    for r in rutas:
+        x = el.find(r)
+        if x is not None and (x.text or "").strip(): return x.text.strip()
+    return ""
+NS = {"a": "http://www.w3.org/2005/Atom", "m": "http://search.yahoo.com/mrss/", "c": "http://purl.org/rss/1.0/modules/content/"}
+
+def leer_feed(texto):
+    """Entradas de un feed Atom o RSS: lista de {titulo, url, desc, autor}. Devuelve (nombre_del_feed, entradas)."""
+    raiz = _xml(texto)
+    if raiz is None: return "", []
+    out = []
+    if raiz.tag.endswith("feed"):
+        nombre = _t(raiz, "a:title", "{*}title")
+        for e in raiz.findall("a:entry", NS):
+            l = e.find("a:link", NS); url = l.get("href") if l is not None else ""
+            desc = _t(e, "m:group/m:description", "a:summary", "a:content") or ""
+            out.append({"titulo": _t(e, "a:title"), "url": url, "desc": desc, "autor": _t(e, "a:author/a:name") or nombre})
+    else:
+        ch = raiz.find("channel") if raiz.find("channel") is not None else raiz; nombre = _t(ch, "title")
+        for e in ch.findall("item"):
+            out.append({"titulo": _t(e, "title"), "url": _t(e, "link"), "desc": _t(e, "c:encoded", "description") or "", "autor": nombre})
+    return nombre, [x for x in out if x["url"] and x["titulo"]]
+
+def resolver_fuente(url):
+    """De una dirección (canal de YouTube, blog o el propio feed) saca el feed y su nombre. Lanza ValueError si no se puede leer."""
+    url = (url or "").strip()
+    if not re.match(r"https?://", url, re.I): raise ValueError("pega una dirección que empiece por https://")
+    feed = ""
+    if "youtube.com" in url.lower() or "youtu.be" in url.lower():
+        m = re.search(r"channel/(UC[\w-]{20,})", url) or re.search(r"channel_id=(UC[\w-]{20,})", url)
+        if not m:
+            pag = _get(url); m = re.search(r'"(?:channelId|externalId)":"(UC[\w-]{20,})"', pag) or re.search(r'channel/(UC[\w-]{20,})', pag)
+        if not m: raise ValueError("no he encontrado ese canal de YouTube")
+        feed = "https://www.youtube.com/feeds/videos.xml?channel_id=" + m.group(1)
+    else:
+        pag = _get(url)
+        if pag.lstrip()[:200].lower().find("<rss") >= 0 or "<feed" in pag[:500]: feed = url
+        else:
+            m = re.search(r'<link[^>]+type=["\']application/(?:rss|atom)\+xml["\'][^>]*>', pag, re.I)
+            h = re.search(r'href=["\']([^"\']+)', m.group(0)) if m else None
+            if not h: raise ValueError("esa web no ofrece feed RSS")
+            feed = urllib.parse.urljoin(url, html.unescape(h.group(1)))
+    nombre, ent = leer_feed(_get(feed))
+    if not ent: raise ValueError("no he podido leer entradas de esa fuente")
+    return feed, nombre or feed
+
+def _receta_de_entrada(e):
+    """Receta verificada de una entrada: datos estructurados de la página o IA sobre el texto. Si no hay ingredientes y pasos, None (nunca se inventa)."""
+    texto = re.sub(r"<[^>]+>", " ", html.unescape(e["desc"])).strip(); datos = None
+    if "youtube.com" not in e["url"] and "youtu.be" not in e["url"]:
+        pag = descargar(e["url"]); datos = json_ld(pag) if pag else None
+        if pag and not texto: texto = _meta(pag, "og:description")
+    if not (datos and datos["ingredientes"] and datos["pasos"]):
+        res = ia(e["titulo"] + "\n" + texto, e["url"]) if len(texto) > 60 else None
+        if res and res.get("ingredientes") and res.get("pasos"): datos = {**(datos or {}), **{k: v for k, v in res.items() if v not in (None, "", [])}}
+    if not (datos and datos.get("ingredientes") and datos.get("pasos")): return None
+    return {"id": e["url"], "url": e["url"], "title": datos.get("titulo") or e["titulo"], "author": e["autor"], "type": datos.get("tipo") or "", "course": datos.get("plato") or "",
+            "sinHorno": bool(datos.get("sin_horno")), "time": datos.get("tiempo") or "", "why": "", "ing": datos["ingredientes"][:60], "steps": datos["pasos"][:60], "note": ""}
+
+ACT = {}      # espacio -> estado de la última actualización
+def actualizar(email):
+    """Lee las fuentes del espacio y añade a Descubrir las recetas nuevas con ingredientes y pasos. Una a la vez por espacio, con 10 minutos de espera entre una y otra."""
+    esp = A.espacio(email); est = ACT.get(esp, {})
+    if est.get("corre"): return {"estado": "en_curso"}
+    if time.time() - est.get("fin", 0) < 600 and est.get("fin"): return {"estado": "espera", "minutos": int((600 - (time.time() - est["fin"])) / 60) + 1}
+    if not A.fuentes(email): return {"estado": "sin_fuentes"}
+    ACT[esp] = {"corre": True, "nuevas": 0}
+    def trabajo():
+        n = 0
+        try:
+            for f in A.fuentes(email):
+                for e in leer_feed(_get(f["feed"]))[1][:8]:
+                    if n >= 10: break
+                    if A.vista(esp, e["url"]): continue
+                    A.marcar_vista(esp, e["url"]); d = _receta_de_entrada(e)
+                    if d: A.descubrir_nuevo(esp, e["url"], d); n += 1
+        except Exception as x: print("[recetas] actualizar:", type(x).__name__, flush=True)
+        ACT[esp] = {"corre": False, "nuevas": n, "fin": time.time()}
+    threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
+def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})
