@@ -1,43 +1,98 @@
-# Recetas
+<p align="center">
+  <img src="docs/logo.png" width="140" alt="Logo de Recetas: un plato con cubiertos y un marcador naranja con una flecha de guardar">
+</p>
 
-Recetario personal y compartido, autoalojado. Guardas las recetas que ves en redes sociales o en la web (Instagram, TikTok, YouTube, blogs…) y las consultas cuando quieras, desde el móvil como una app instalada.
+<h1 align="center">🍳 Recetas</h1>
 
-## Qué hace
-- **Espacios.** Quien se registra por su cuenta recibe un **espacio vacío**. Quien se registra porque alguien le **invitó** entra en el **espacio de quien le invitó**: ve sus recetas y recetarios y, además, se le crea un **recetario con su nombre**, que es el recetario por defecto. Dentro de un espacio todos ven todas las recetas; entre espacios no se ve nada.
-- Cada usuario tiene su **bandeja «Pendiente de clasificar»** (donde caen las recetas nuevas) y puede haber **recetarios genéricos** compartidos. Una receta solo permanece en una bandeja mientras no esté en ningún recetario genérico: al clasificarla sale de la bandeja, y si se la quita de todos los recetarios vuelve a ella. Una receta existe una sola vez en su espacio (se identifica por su enlace) y se **asocia a uno o varios recetarios**, nunca se duplica. Borrarla del todo solo puede quien la creó o el dueño del espacio.
-- **Guardar desde redes:** pega un enlace (y, si quieres, el texto del vídeo) o usa el **atajo de iPhone** de la hoja de compartir. La app lee la página (datos estructurados `Recipe`) y, si hay clave de Gemini, estructura el texto con IA. Si no puede sacar ingredientes y pasos, guarda un **borrador** con el enlace; nunca inventa la receta.
-- **Clasificación rápida:** en la lista, deslizar una receta a la derecha la elimina (con confirmación) y a la izquierda la reubica (pregunta el recetario de destino).
-- **Ficha:** foto de la receta (se guarda en el servidor, porque los enlaces de las redes caducan), el **post original incrustado** (Instagram, YouTube y TikTok; en otras webs, enlace), ingredientes, pasos, notas y recetarios.
-- **Descubrir:** recetas de impacto en redes; con la ⭐ pasan a tu recetario.
-- **Sorpréndeme:** receta aleatoria con filtros (dulce/salado, plato, sin horno).
-- **Usuarios:** cualquiera puede registrarse (o solo por invitación, con `REGISTRO_ABIERTO=false`); cualquier usuario puede invitar desde Ajustes. Verificación por correo, **doble factor obligatorio** (app autenticadora), recuperación de contraseña y claves de acceso (Face ID / huella).
-- **iPhone:** instalable (Safari → Compartir → Añadir a pantalla de inicio), zoom, deslizar para actualizar.
+<p align="center">
+  <b>Ese reel de cocina que viste ayer… ¿dónde estaba?</b><br>
+  Compártelo desde Instagram, TikTok o YouTube y se guarda solo, con sus ingredientes y pasos, en tu recetario.
+</p>
 
-## Instalación (Docker)
+<p align="center">
+  <img alt="Autoalojada" src="https://img.shields.io/badge/autoalojada-Docker-2563eb?logo=docker&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-12345a?logo=python&logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-sin_servidor_de_BD-0b1a2b?logo=sqlite&logoColor=white">
+  <img alt="Instalable en iPhone y Android" src="https://img.shields.io/badge/PWA-iPhone_·_Android-ff6b2c">
+  <img alt="2FA" src="https://img.shields.io/badge/seguridad-2FA_+_Face_ID-15803d">
+</p>
+
+---
+
+## ✨ Por qué te va a gustar
+
+| | |
+|---|---|
+| 📲 **Comparte y olvídate** | Pulsa *Compartir* en cualquier red social o web y elige **Guardar receta**. La app lee el vídeo o la página y monta la ficha. |
+| 🤖 **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace: nunca inventa. |
+| 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para eliminar, **← desliza** para pasarla a un recetario. Clasificar 20 recetas lleva un minuto. |
+| 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el reel original se ve **sin salir de la app**. |
+| 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
+| 🎲 **«Sorpréndeme»** | ¿No sabes qué cenar? Una receta al azar con filtros: dulce o salado, entrante, primero, segundo, postre, **sin horno**. |
+| 🔥 **Descubrir** | Recetas de impacto en redes; marca la ⭐ y pasan a tu bandeja. |
+| 🔐 **En serio con tus datos** | Verificación por correo, **doble factor obligatorio**, claves de acceso (**Face ID / huella**), recuperación de contraseña. Todo vive en tu servidor. |
+
+## 🧭 Cómo funciona
+
+```mermaid
+flowchart LR
+    A[📱 Ves una receta en Instagram, TikTok, YouTube o una web] --> B[Compartir → Guardar receta]
+    B --> C{La app lee el pie del vídeo<br/>o los datos de la página}
+    C -->|ingredientes y pasos claros| D[🍽️ Ficha completa]
+    C -->|no hay receta clara| E[📝 Borrador con su enlace]
+    D --> F[📥 Pendiente de clasificar]
+    E --> F
+    F -->|desliza ←| G[📚 Tu recetario: Cenas, Postres, Navidad…]
+    F -->|desliza →| H[🗑️ Eliminar]
 ```
+
+Una receta existe **una sola vez** (se reconoce por su enlace) y puede estar en **varios recetarios** a la vez, sin duplicarse.
+
+## 🚀 Pruébala en 2 minutos
+
+Necesitas Docker. Crea una carpeta con el `docker-compose.yml` de este repositorio y un fichero `.env` con tres líneas:
+
+```env
+JWT_SECRET=pon-aqui-una-cadena-aleatoria-larga
+APP_URL=http://localhost:8093
+GEMINI_API_KEY=            # opcional: sin ella solo se leen webs con datos de receta
+```
+
+```bash
 docker compose up -d --build
 ```
-Variables de entorno (en el stack o en un `.env`, nunca en el repositorio):
+
+Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor. Sin correo configurado, el enlace de verificación aparece en el registro del contenedor (`docker compose logs recetas`).
+
+> 💡 Para usar **Face ID / huella** y el atajo del iPhone fuera de casa, publícala detrás de HTTPS (por ejemplo con un proxy inverso) y pon esa dirección en `APP_URL`.
+
+## 📲 El atajo del iPhone
+
+En **Ajustes → Atajo del iPhone** la app te crea una clave personal (revocable) y te explica, paso a paso, cómo montar el atajo de **Atajos** de Apple que aparece en la hoja de *Compartir*. El atajo hace un `POST /api/importar` con tu clave y el enlace; la clave solo sirve para guardar recetas.
+
+## ⚙️ Configuración
 
 | Variable | Obligatoria | Qué es |
 |---|---|---|
 | `JWT_SECRET` | sí | Cadena aleatoria larga (firma de sesiones). Sin ella la app no arranca. |
-| `REGISTRO_ABIERTO` | no | `true` (por defecto): cualquiera puede crear su cuenta. `false`: solo los de `ALLOWED_EMAILS` y los invitados. |
-| `APP_URL` | sí | Dirección por la que se accede (sin barra final). Para Face ID/huella y el atajo fuera de casa debe ser `https`. |
-| `ALLOWED_EMAILS` | con registro cerrado | Correos que pueden crear cuenta sin invitación (separados por comas); obligatoria si `REGISTRO_ABIERTO=false`. |
-| `GEMINI_API_KEY` | no | Clave de Google AI Studio para estructurar recetas con IA. Sin ella solo se leen los enlaces con datos estructurados. |
+| `APP_URL` | sí | Dirección por la que se accede, sin barra final. Con `https` para Face ID/huella. |
+| `REGISTRO_ABIERTO` | no | `true` (por defecto): cualquiera puede crear su cuenta y recibe un espacio vacío. `false`: solo `ALLOWED_EMAILS` e invitados. |
+| `ALLOWED_EMAILS` | con registro cerrado | Correos que pueden crear cuenta sin invitación (separados por comas). |
+| `GEMINI_API_KEY` | no | Clave de [Google AI Studio](https://aistudio.google.com/) para estructurar recetas con IA. |
 | `RECETAS_IA_MODELO` | no | Modelo de Gemini (por defecto `gemini-2.5-flash`). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Correo por SMTP. |
-| `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | no | Alternativa: servicio de correo central (`POST <URL>/send`). Tiene prioridad sobre SMTP. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Correo por SMTP (verificación, invitaciones, recuperación). |
+| `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | no | Alternativa: servicio de correo central (`POST <URL>/send`); tiene prioridad sobre SMTP. |
 | `PORT_EXTERNO`, `TZ` | no | Puerto publicado (8093) y zona horaria. |
 
-Sin correo configurado, los enlaces de verificación e invitación se escriben en el registro del contenedor. Los datos están en el volumen `/data` (SQLite).
+Los datos (SQLite y fotos) están en el volumen `/data`: haz copia de ese volumen y tienes todo.
 
-## Atajo de iPhone
-En **Ajustes → Atajo del iPhone** se crea una clave personal (revocable) y se explican los pasos: un atajo que aparece en la hoja de compartir y hace `POST /api/importar` con `Authorization: Bearer <clave>` y un JSON `{"url": …, "texto": …}`. La clave solo sirve para importar.
+## 🛠️ Para curiosos
 
-## Administración
-Dentro del contenedor: `python usuarios.py listar | verificar <correo> | reset2fa <correo> | borrar <correo> | clave <correo>`.
+- **Python 3.12** con la biblioteca estándar (más `webauthn` para las claves de acceso), **SQLite** y una sola página HTML sin dependencias ni *build*.
+- **Importar:** datos estructurados `Recipe` (JSON-LD) → texto compartido + `og:description` → IA (Gemini) que solo usa lo que hay en el texto. Se rechazan los enlaces a direcciones internas.
+- **Migrar de otra app:** `POST /api/migrar` carga recetas en bloque (hasta 100 por llamada) y convierte sus colecciones en recetarios, sin duplicar.
+- **Administración** dentro del contenedor: `python usuarios.py listar | verificar <correo> | reset2fa <correo> | borrar <correo> | clave <correo>`.
 
-## Tecnología
-Python 3.12 (biblioteca estándar + `webauthn`), SQLite, una sola página HTML sin dependencias.
+---
+
+<p align="center">Hecho con 🧡 para no volver a perder una receta.</p>

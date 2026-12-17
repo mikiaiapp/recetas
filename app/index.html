@@ -34,8 +34,8 @@ h2.sec{font-size:1rem;margin:14px 0 8px;display:flex;align-items:center;gap:6px}
 .hoja{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(10px + env(safe-area-inset-top)) 16px 40px}.hoja h2{margin:6px 0}
 .hoja ul,.hoja ol{padding-left:1.2rem}.hoja li{margin-bottom:4px}.vacio{text-align:center;color:var(--mut);padding:30px 10px}.vacio b{display:block;font-size:2.6rem}
 .caja{background:var(--s);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin:12px 0}
-.foto{width:100%;aspect-ratio:16/10;max-height:300px;display:grid;place-items:center;font-size:4.5rem;background:linear-gradient(135deg,var(--s2),var(--line))}.foto img{width:100%;height:100%;object-fit:cover;display:block}
-.cajah{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:600}.post iframe{width:100%;height:600px;border:0;display:block;background:#fff}
+.caja.f{max-width:420px}.foto{width:100%;height:220px;display:grid;place-items:center;font-size:4.5rem;background:linear-gradient(135deg,var(--s2),var(--line))}.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.caja.p{max-width:420px}.cajah{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:600}.post iframe{width:100%;height:540px;border:0;display:block;background:#fff}
 .sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}.sheet>div{background:var(--bg);width:100%;max-width:760px;margin:0 auto;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:75vh;overflow:auto}
 .sheet button.op{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--s);border-radius:14px;padding:.8rem 1rem;margin-bottom:8px}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--head);color:#fff;border-radius:99px;padding:.55rem 1.1rem;z-index:50;font-size:.9rem;box-shadow:0 6px 20px rgba(0,0,0,.3)}
@@ -116,9 +116,9 @@ function embedUrl(u){if(!u)return"";var m;
 async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$("#hoja");h.hidden=false;h.scrollTop=0;
   var gen=E.rcs.filter(function(x){return x.generico}),em=embedUrl(r.url),tieneImg=r.imagen&&r.imagen.charAt(0)==="/";
   h.innerHTML='<div class="fila"><button class="btn s" id="cer" style="flex:none">← Volver</button><span></span><button class="btn s" id="mv" style="flex:none">📂 Mover</button></div>'+
-   '<div class="caja"><div class="foto" id="foto">'+(r.imagen?'<img src="'+esc(r.imagen)+'" alt="" referrerpolicy="no-referrer">':emo(r))+'</div></div>'+
+   '<div class="caja f"><div class="foto" id="foto">'+(r.imagen?'<img src="'+esc(r.imagen)+'" alt="" referrerpolicy="no-referrer">':emo(r))+'</div></div>'+
    '<h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+
-   (r.url?'<div class="caja"><div class="cajah"><span>📱 Post original</span><span>'+(em?'<button class="btn s" id="vp">▶ Ver aquí</button> ':"")+'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">Abrir ↗</a></span></div><div class="post" id="post"></div></div>':"")+
+   (r.url?'<div class="caja p"><div class="cajah"><span>📱 Post original</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">Abrir ↗</a></div>'+(em?'<div class="post"><iframe src="'+esc(em)+'" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media;picture-in-picture"></iframe></div>':"")+'</div>':"")+
    (r.ingredientes.length?'<h3>🧺 Ingredientes</h3><ul>'+r.ingredientes.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ul>':"")+
    (r.pasos.length?'<h3>👩‍🍳 Pasos</h3><ol>'+r.pasos.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ol>':"")+
    (r.notas?'<h3>📝 Notas</h3><p>'+esc(r.notas)+'</p>':"")+
@@ -127,7 +127,6 @@ async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$
   $("#cer").onclick=function(){h.hidden=true;if(E.v==="rec")lista()};
   $("#mv").onclick=async function(){var dst=await elegirRecetario("Mover a…",0);if(!dst)return;var ids=r.recetarios.filter(function(i){return gen.some(function(x){return x.id===i})});if(ids.indexOf(dst.id)<0)ids.push(dst.id);await api("POST","/api/receta/"+id+"/recetarios",{recetarios:ids});aviso("📂 En "+dst.nombre);abrir(id)};
   document.querySelectorAll("#chk input").forEach(function(c){c.onchange=async function(){var ids=[].map.call(document.querySelectorAll("#chk input:checked"),function(x){return +x.value});await api("POST","/api/receta/"+id+"/recetarios",{recetarios:ids})}});
-  if(em&&$("#vp"))$("#vp").onclick=function(){var p=$("#post");if(p.firstChild){p.innerHTML="";this.textContent="▶ Ver aquí";return}p.innerHTML='<iframe src="'+esc(em)+'" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media;picture-in-picture"></iframe>';this.textContent="✕ Cerrar"};
   $("#ed").onclick=function(){editar(r)};
   $("#bo").onclick=async function(){await eliminar(id,null);if($("#hoja").hidden===false){}};
   if(!tieneImg&&r.url){api("POST","/api/receta/"+id+"/imagen",{}).then(function(x){if(x.imagen&&x.imagen.charAt(0)==="/"&&!$("#hoja").hidden){$("#foto").innerHTML='<img src="'+esc(x.imagen)+'" alt="">'}}).catch(function(){})}}
