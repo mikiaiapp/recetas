@@ -143,20 +143,30 @@ class H(BaseHTTPRequestHandler):
         self._err("no encontrado", 404)
 
 def _fotos():
-    """Segundo plano: guarda poco a poco las fotos de las recetas que aún no la tienen (una cada 20 s)."""
+    """Segundo plano: guarda poco a poco las fotos de las recetas que aún no la tienen (una cada 6 s)."""
     import time
     while True:
         try:
             for rid in A.pendientes_imagen(1): I.localizar_imagen(rid)
         except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
-        time.sleep(20)
+        time.sleep(6)
+
+def _etiquetas():
+    """Segundo plano: etiqueta con IA (dulce/salado, plato, sin horno) las recetas que no lo tienen, una cada 10 s. Sin clave de Gemini no hace nada."""
+    import time
+    while True:
+        try:
+            if I.CLAVE_IA:
+                for rid in A.pendientes_etiqueta(1): I.etiquetar(rid)
+        except Exception as x: print("[recetas] etiquetas:", type(x).__name__, flush=True)
+        time.sleep(10)
 
 def main():
     if not U.activo():
         print("Recetas: faltan APP_URL o JWT_SECRET (o ALLOWED_EMAILS con el registro cerrado). Defínelas en las variables del stack. No arranco.", flush=True); sys.exit(1)
     A.con(); puerto = int(os.environ.get("PORT") or 8080)
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
-    import threading; threading.Thread(target=_fotos, daemon=True).start()
+    import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 
 if __name__ == "__main__": main()

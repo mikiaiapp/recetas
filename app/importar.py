@@ -54,11 +54,22 @@ def descargar_bytes(u, maximo=4_000_000):
 def localizar_imagen(rid):
     """Guarda en el servidor la foto de la receta (la suya o la og:image de la página de origen). Una sola vez por receta."""
     c = A.con(); r = c.execute("SELECT url, imagen, img_intento FROM recetas WHERE id=?", (rid,)).fetchone()
-    if not r or (r["imagen"] or "").startswith("/img/") or r["img_intento"]: return
-    c.execute("UPDATE recetas SET img_intento=1 WHERE id=?", (rid,))
+    if not r or (r["imagen"] or "").startswith("/img/") or (r["img_intento"] or 0) >= 3: return      # hasta 3 intentos (las redes a veces rechazan una petición)
+    c.execute("UPDATE recetas SET img_intento=COALESCE(img_intento,0)+1 WHERE id=?", (rid,))
     cand = [r["imagen"]] if (r["imagen"] or "").startswith("http") else []
-    if r["url"]:
-        og = _meta(descargar(r["url"]), "og:image")
+    u = r["url"] or ""
+    m = re.search(r"(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{6,})", u, re.I)
+    if m: cand.append("https://i.ytimg.com/vi/%s/hqdefault.jpg" % m.group(1))
+    if "tiktok.com" in u.lower():
+        try:
+            d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
+            if d.get("thumbnail_url"): cand.append(d["thumbnail_url"])
+        except Exception: pass
+    if u and not cand:
+        og = _meta(descargar(u), "og:image")
+        if og: cand.append(og)
+    elif u:
+        og = _meta(descargar(u), "og:image")
         if og: cand.append(og)
     for u in cand:
         if A.guardar_imagen(rid, descargar_bytes(u)): return
@@ -109,6 +120,32 @@ def json_ld(h):
             img = r.get("image"); img = img[0] if isinstance(img, list) and img else img; img = img.get("url") if isinstance(img, dict) else img
             return {"titulo": _texto(r.get("name")), "imagen": img if isinstance(img, str) else "", "autor": _texto(r.get("author")), "raciones": _texto(r.get("recipeYield") if not isinstance(r.get("recipeYield"), list) else r["recipeYield"][0]),
                     "ingredientes": [_texto(i) for i in r.get("recipeIngredient") or []], "pasos": _pasos(r.get("recipeInstructions") or [])}
+
+def _gemini(consigna):
+    """Llama a Gemini y devuelve el JSON de la respuesta (dict) o None. Sin clave, None."""
+    if not CLAVE_IA: return None
+    try:
+        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": [{"text": consigna}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        d = json.loads(json.load(urllib.request.urlopen(r, timeout=45))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
+    except Exception as e:
+        print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
+
+def etiquetar(rid):
+    """Rellena tipo (salado/dulce), plato y «sin horno» de una receta leyendo su título, ingredientes y pasos. Solo los campos que estén vacíos; hasta 2 intentos."""
+    c = A.con(); r = c.execute("SELECT titulo, ingredientes, pasos, tipo, plato, sin_horno, COALESCE(etiq_intento,0) AS n FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or r["n"] >= 2 or (r["tipo"] and r["plato"]): return
+    c.execute("UPDATE recetas SET etiq_intento=COALESCE(etiq_intento,0)+1 WHERE id=?", (rid,))
+    ing, pasos = json.loads(r["ingredientes"] or "[]"), json.loads(r["pasos"] or "[]")
+    d = _gemini("Clasifica esta receta de cocina. Responde solo JSON con: tipo (\"salado\" o \"dulce\"), plato (\"entrante\", \"primero\", \"segundo\" o \"postre\"; pan, masas, salsas y bebidas: elige el más cercano o \"\" si no encaja), "
+                "sin_horno (true solo si la receta se hace sin usar el horno). Usa solo lo que dice la receta.\n\nTítulo: %s\nIngredientes: %s\nPasos: %s" % (r["titulo"], "; ".join(ing)[:1500], " ".join(pasos)[:1500]))
+    if not d: return
+    tipo = d.get("tipo") if d.get("tipo") in ("salado", "dulce") else ""
+    plato = d.get("plato") if d.get("plato") in ("entrante", "primero", "segundo", "postre") else ""
+    if tipo and not r["tipo"]: c.execute("UPDATE recetas SET tipo=? WHERE id=?", (tipo, rid))
+    if plato and not r["plato"]: c.execute("UPDATE recetas SET plato=? WHERE id=?", (plato, rid))
+    if d.get("sin_horno") is True and not r["sin_horno"]: c.execute("UPDATE recetas SET sin_horno=1 WHERE id=?", (rid,))
 
 def ia(texto, url):
     """Pide a Gemini la receta en JSON. Solo con lo que hay en el texto: si no hay receta, devuelve vacío."""

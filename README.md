@@ -25,8 +25,9 @@
 |---|---|
 | 📲 **Comparte y olvídate** | Pulsa *Compartir* en cualquier red social o web y elige **Guardar receta**. La app lee el vídeo o la página y monta la ficha. |
 | 🤖 **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace: nunca inventa. |
+| 🗂️ **Navegación simple** | Por defecto ves todas tus recetas. Toca **Recetarios** para verlos como lista y entra en uno para ver sus recetas. Las recetas se etiquetan solas (dulce/salado, plato) con IA y entonces aparecen los filtros. |
 | 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para eliminar, **← desliza** para pasarla a un recetario. Clasificar 20 recetas lleva un minuto. |
-| 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el reel original se ve **sin salir de la app**. |
+| 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el vídeo original (Instagram, TikTok, YouTube, Vimeo, Facebook) se ve **al final de la receta, sin salir de la app**. |
 | 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
 | 🎲 **«Sorpréndeme»** | ¿No sabes qué cenar? Una receta al azar con filtros: dulce o salado, entrante, primero, segundo, postre, **sin horno**. |
 | 🔥 **Descubrir** | Recetas de impacto en redes; marca la ⭐ y pasan a tu bandeja. |

@@ -28,7 +28,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
@@ -288,4 +288,7 @@ def leer_imagen(rid):
     return None, None
 
 def pendientes_imagen(n=5):
-    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE img_intento=0 AND url IS NOT NULL AND (imagen IS NULL OR imagen NOT LIKE '/img/%') ORDER BY id DESC LIMIT ?", (n,))]
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE COALESCE(img_intento,0)<3 AND url IS NOT NULL AND (imagen IS NULL OR imagen NOT LIKE '/img/%') ORDER BY id DESC LIMIT ?", (n,))]
+
+def pendientes_etiqueta(n=3):
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (tipo='' OR plato='' OR tipo IS NULL OR plato IS NULL) AND COALESCE(etiq_intento,0)<2 AND titulo<>'Nueva receta' ORDER BY id DESC LIMIT ?", (n,))]
