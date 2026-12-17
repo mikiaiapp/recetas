@@ -131,8 +131,11 @@ async function reubicar(id,sw){var r=E.items&&E.items[id];if(!r){var d=await api
 /* ---------- ficha de la receta ---------- */
 function embedUrl(u){if(!u)return"";var m;
   if(m=u.match(/instagram\.com\/(reel|reels|p|tv)\/([\w-]+)/i))return"https://www.instagram.com/"+(m[1]==="reels"?"reel":m[1])+"/"+m[2]+"/embed/";
-  if(m=u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/i))return"https://www.youtube-nocookie.com/embed/"+m[1];
-  if(m=u.match(/tiktok\.com\/.*\/video\/(\d+)/i))return"https://www.tiktok.com/embed/v2/"+m[1];return""}
+  if(m=u.match(/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/|v\/)|youtu\.be\/)([\w-]{6,})/i))return"https://www.youtube-nocookie.com/embed/"+m[1];
+  if(m=u.match(/tiktok\.com\/[^?#]*\/video\/(\d+)/i))return"https://www.tiktok.com/embed/v2/"+m[1];
+  if(m=u.match(/vimeo\.com\/(?:video\/)?(\d{6,})/i))return"https://player.vimeo.com/video/"+m[1];
+  if(/(?:facebook\.com|fb\.watch)\/.*(?:reel|videos?|watch|share\/[rv])/i.test(u)||/fb\.watch\//i.test(u))return"https://www.facebook.com/plugins/video.php?show_text=false&href="+encodeURIComponent(u);
+  return""}
 async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$("#hoja");h.hidden=false;h.scrollTop=0;
   var gen=E.rcs.filter(function(x){return x.generico}),em=r.embed||embedUrl(r.url),tieneImg=r.imagen&&r.imagen.charAt(0)==="/";
   h.innerHTML='<div class="fila"><button class="btn s" id="cer" style="flex:none">← Volver</button><span></span><button class="btn s" id="mv" style="flex:none">📂 Mover</button></div>'+
