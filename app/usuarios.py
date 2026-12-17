@@ -2,12 +2,12 @@
 """Usuarios de «Recetas», según el estándar de usuarios de ContaMiki (verificación del correo con enlace, acceso con sesión, doble factor con
 app autenticadora, recuperación y cambio de contraseña, correo por servicio central o SMTP), con tres diferencias pensadas para una
 app con datos privados expuesta a internet:
-  · REGISTRO SOLO POR INVITACIÓN: pueden darse de alta el administrador (ADMIN_EMAIL), los correos de ALLOWED_EMAILS (opcional) y los que el administrador invite desde la app (no se revela si un correo está en la lista);
+  · REGISTRO: con REGISTRO_ABIERTO=true (por defecto) cualquiera puede crear su cuenta y recibe un espacio vacío; con REGISTRO_ABIERTO=false solo pueden los correos de ALLOWED_EMAILS y los invitados por un usuario (que se unen al espacio de quien invita). No se revela si un correo está autorizado;
   · DOBLE FACTOR OBLIGATORIO: sin el código de la app autenticadora no hay sesión;
   · contraseña de al menos 10 caracteres, bloqueo tras 5 intentos fallidos (15 min), cookie HttpOnly + SameSite=Strict (+ Secure con HTTPS).
 Solo biblioteca estándar de Python: contraseñas con scrypt, TOTP (RFC 6238) propio, QR en el navegador.
 
-Variables de entorno: ADMIN_EMAIL (obligatoria; el administrador) · ALLOWED_EMAILS (opcional) · APP_URL (para los enlaces de los correos) · JWT_SECRET (firma de sesiones; obligatoria) · APP_NAME ·
+Variables de entorno: REGISTRO_ABIERTO (true por defecto) · ALLOWED_EMAILS (con registro cerrado) · APP_URL (para los enlaces de los correos) · JWT_SECRET (firma de sesiones; obligatoria) · APP_NAME ·
   correo: CENTRAL_EMAIL_URL + CENTRAL_EMAIL_KEY (servicio central) o SMTP_HOST/SMTP_PORT/SMTP_SECURE/SMTP_USER/SMTP_PASS/SMTP_FROM;
   sin ninguno, los correos se escriben en el registro del contenedor. Datos en DATA_DIR (por defecto /data).
 Administración (dentro del contenedor): python usuarios.py listar | verificar <correo> | reset2fa <correo> | borrar <correo> | clave <correo>"""
@@ -23,14 +23,14 @@ DIAS, MIN_CLAVE = 30, 10
 CERROJO = threading.Lock()
 FALLOS = {}
 
-ADMIN = os.environ.get("ADMIN_EMAIL", "").strip().lower()
-EMAILS = {e.strip().lower() for e in (os.environ.get("ALLOWED_EMAILS", "") + "," + ADMIN).split(",") if e.strip()}
+ABIERTO = os.environ.get("REGISTRO_ABIERTO", "true").strip().lower() not in ("false", "0", "no")
+EMAILS = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
 F_INV = DB + "/invitaciones.json"
 def invitados():
     try: return json.load(open(F_INV, encoding="utf-8"))
     except FileNotFoundError: return {}
-def autorizado(e): return e in EMAILS or e in invitados()
-def es_admin(e): return bool(ADMIN) and e == ADMIN
+def autorizado(e): return ABIERTO or e in EMAILS or e in invitados()
+def invitador(e): return (invitados().get(e) or {}).get("por")
 def invitar(e, por):
     inv = invitados(); inv[e] = {"por": por, "fecha": time.strftime("%Y-%m-%d %H:%M")}
     os.makedirs(DB, exist_ok=True); tmp = F_INV + ".tmp"
@@ -43,7 +43,7 @@ def invitar(e, por):
 URL = os.environ.get("APP_URL", "").rstrip("/")
 CENTRAL_URL = os.environ.get("CENTRAL_EMAIL_URL", "")
 CENTRAL_KEY = os.environ.get("CENTRAL_EMAIL_KEY", "")
-def activo(): return bool(EMAILS and URL and os.environ.get("JWT_SECRET"))
+def activo(): return bool(URL and os.environ.get("JWT_SECRET") and (ABIERTO or EMAILS))
 CLAVE = os.environ.get("JWT_SECRET", "").encode()
 
 # ------------------------------------------------------------------ almacén de usuarios
@@ -207,7 +207,7 @@ def get(h, ruta, query):
             '<div class="v"><a href="/olvide">¿Olvidaste la contraseña?</a><a href="/registro">Crear cuenta</a></div>' + PK.login_js(_nxt(q.get("next", "/"))))) or True
     if ruta == "/registro":
         return _html(h, pagina("Crear cuenta", _msg("o", "Si el correo está autorizado, recibirás un mensaje para activar la cuenta." if q.get("m") else "") +
-            f'<p>El registro es solo por invitación: usa el correo al que te invitaron.</p><form method="post" action="/registro"><input type="email" name="email" placeholder="Correo electrónico" autocomplete="username" required>'
+            f'<p>Si te han invitado, usa el correo al que te invitaron; si no, crea tu propio recetario.</p><form method="post" action="/registro"><input type="email" name="email" placeholder="Correo electrónico" autocomplete="username" required>'
             f'<input type="password" name="clave" placeholder="Contraseña (mín. {MIN_CLAVE})" autocomplete="new-password" required><button>Registrarme</button></form><div class="v"><a href="/login">Ya tengo cuenta</a></div>')) or True
     if ruta == "/olvide":
         return _html(h, pagina("Recuperar contraseña", _msg("o", "Si la cuenta existe, recibirás un correo con el enlace." if q.get("m") else "") +

@@ -101,7 +101,7 @@ def importar(url, texto, email):
     if not url and not (texto or "").strip(): raise ValueError("falta el enlace o el texto")
     if url and es_interna(url): raise ValueError("enlace no permitido")
     if url:
-        ya = A.con().execute("SELECT id FROM recetas WHERE url=?", (url,)).fetchone()
+        ya = A.con().execute("SELECT id FROM recetas WHERE espacio=? AND url=?", (A.espacio(email), url)).fetchone()
         if ya: r, _ = A.crear({"url": url}, email); return r, False, "Ya estaba guardada: la he añadido a tu recetario."
     pagina = descargar(url) if url else ""
     datos = json_ld(pagina) if pagina else None
