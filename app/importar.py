@@ -74,6 +74,36 @@ def localizar_imagen(rid):
     for u in cand:
         if A.guardar_imagen(rid, descargar_bytes(u)): return
 
+def titulo_post(pagina, url):
+    """Instagram: el título de la receta es la primera línea del pie del vídeo (og:description: «N likes… - cuenta el fecha: "pie…»), sin el ruido de la plataforma."""
+    if not pagina or "instagram.com" not in (url or "").lower(): return ""
+    m = re.search(r':\s*["“](.+)', _meta(pagina, "og:description"), re.S)
+    if not m: return ""
+    linea = m.group(1).strip().split("\n")[0].split(" | ")[0].strip(" \"“”")
+    return re.sub(r"\s+", " ", linea)[:90]
+
+def autor_de(url, pagina=""):
+    """El origen del post: la cuenta de Instagram, el usuario de TikTok, el canal de YouTube o el autor/sitio de la página. Es lo que permite saber si algo ya lo tenías."""
+    u = url or ""
+    m = re.search(r"tiktok\.com/@([\w.]+)", u, re.I)
+    if m: return "@" + m.group(1)
+    if re.search(r"youtube\.com|youtu\.be", u, re.I):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request("https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=10)).get("author_name", "")
+        except Exception: return ""
+    if re.search(r"instagram\.com", u, re.I):
+        m = re.search(r"-\s+([\w.]+)\s+(?:el|on)\s+[A-Z0-9]", _meta(pagina, "og:description")) or re.search(r"\(@([\w.]+)\)", _meta(pagina, "og:title") + " " + (pagina[:3000] if pagina else ""))
+        return "@" + m.group(1) if m else ""
+    j = json_ld(pagina) if pagina else None
+    return (j or {}).get("autor") or _meta(pagina, "og:site_name") or urllib.parse.urlsplit(u).netloc.removeprefix("www.")
+
+def completar_autor(rid):
+    """Rellena el autor de una receta guardada que no lo tiene (leyendo el origen del post). Hasta 2 intentos."""
+    c = A.con(); r = c.execute("SELECT url, autor, COALESCE(autor_intento,0) AS n FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r or r["autor"] or not r["url"] or r["n"] >= 2: return
+    c.execute("UPDATE recetas SET autor_intento=COALESCE(autor_intento,0)+1 WHERE id=?", (rid,))
+    a = autor_de(r["url"], descargar(r["url"]) if "tiktok.com/@" not in r["url"] and "youtu" not in r["url"] else "")
+    if a: c.execute("UPDATE recetas SET autor=? WHERE id=? AND (autor='' OR autor IS NULL)", (a[:80], rid))
+
 def resolver_embed(rid):
     """TikTok: los enlaces que se comparten suelen ser cortos (vm.tiktok.com/…, tiktok.com/t/…) y no llevan el identificador del vídeo. Se pregunta a oEmbed
     de TikTok, que lo devuelve, y se guarda la dirección del reproductor incrustable (una sola vez por receta)."""
@@ -184,7 +214,7 @@ def importar(url, texto, email):
         if ya: r, _ = A.crear({"url": url}, email); return r, False, "Ya estaba guardada: la he añadido a tu recetario."
     pagina = descargar(url) if url else ""
     datos = json_ld(pagina) if pagina else None
-    og = {"titulo": _meta(pagina, "og:title") or _meta(pagina, "twitter:title"), "desc": _meta(pagina, "og:description") or _meta(pagina, "description"), "imagen": _meta(pagina, "og:image")} if pagina else {}
+    og = {"titulo": titulo_post(pagina, url) or _meta(pagina, "og:title") or _meta(pagina, "twitter:title"), "desc": _meta(pagina, "og:description") or _meta(pagina, "description"), "imagen": _meta(pagina, "og:image")} if pagina else {}
     base = (texto or "").strip()
     if not (datos and datos["ingredientes"] and datos["pasos"]):
         fuente = "\n".join(x for x in (base, og.get("titulo"), og.get("desc")) if x)
@@ -195,6 +225,11 @@ def importar(url, texto, email):
     if datos:
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen") if datos.get(k)})
     nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base else "") or url
+    if url and not nuevo.get("autor"): nuevo["autor"] = autor_de(url, pagina)
+    if url and nuevo.get("autor"):
+        dup = A.receta_misma_fuente(A.espacio(email), nuevo["autor"], nuevo["titulo"])
+        if dup:
+            r = A.obtener(dup, email); return r, False, "Ya la tenías: «%s» (misma fuente, %s). No la he duplicado." % (r["titulo"], nuevo["autor"])
     ok = bool(nuevo.get("ingredientes") and nuevo.get("pasos"))
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)

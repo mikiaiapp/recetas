@@ -154,6 +154,7 @@ def _fotos():
     while True:
         try:
             for rid in A.pendientes_imagen(1): I.localizar_imagen(rid)
+            for rid in A.pendientes_autor(1): I.completar_autor(rid)
         except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
         time.sleep(6)
 

@@ -69,7 +69,36 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 ## 📲 El atajo del iPhone
 
-En **Ajustes → Atajo del iPhone** la app te crea una clave personal (revocable) y te explica, paso a paso, cómo montar el atajo de **Atajos** de Apple que aparece en la hoja de *Compartir*. El atajo hace un `POST /api/importar` con tu clave y el enlace; la clave solo sirve para guardar recetas.
+La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla.
+
+1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal, revocable y solo sirve para guardar recetas).
+2. Pulsa **Copiar prompt del atajo** (ya incluye tu dirección y tu clave).
+3. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
+
+Si prefieres hacerlo a mano o tu generador no lo consigue, son seis acciones: *Obtener texto de la entrada* → *Obtener URL del texto* → *Obtener contenido de URL* (`POST https://TU_DOMINIO/api/importar`, cabecera `Authorization: Bearer TU_CLAVE`, cuerpo JSON `{"url": <enlace>, "texto": <texto>}`) → *Obtener diccionario* → *Obtener valor* `mensaje` → *Mostrar notificación*. Actívalo en *Mostrar en la hoja para compartir* (URL y Texto).
+
+<details><summary>Prompt para el generador de atajos</summary>
+
+```
+Crea un atajo de iPhone llamado «Guardar receta» con estas acciones, en este orden:
+
+Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la hoja para compartir») y que acepte como entrada solo URL y Texto. Si se ejecuta sin entrada, que use el contenido del portapapeles.
+
+1. «Obtener texto de» la Entrada del atajo. Guárdalo en una variable «Texto».
+2. «Obtener URL de» la variable «Texto» y quédate solo con la primera. Guárdala en una variable «Enlace».
+3. «Obtener contenido de URL»:
+   - URL: https://TU_DOMINIO/api/importar
+   - Método: POST
+   - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
+   - Cuerpo de la solicitud: JSON con dos campos de tipo texto: «url» = la variable «Enlace» y «texto» = la variable «Texto».
+4. «Obtener diccionario de» el contenido de la URL.
+5. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
+6. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
+
+No pidas confirmaciones, no abras otras apps y no añadas más acciones.
+```
+
+</details>
 
 ## ⚙️ Configuración
 

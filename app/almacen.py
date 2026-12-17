@@ -30,7 +30,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         try: _C.execute("ALTER TABLE descubrir ADD COLUMN espacio INTEGER")
@@ -356,3 +356,11 @@ def vista(esp, clave): return bool(con().execute("SELECT 1 FROM vistas WHERE esp
 def marcar_vista(esp, clave): con().execute("INSERT OR IGNORE INTO vistas VALUES(?,?)", (esp, clave))
 def descubrir_nuevo(esp, clave, datos):
     con().execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda, espacio) VALUES(?,?,?,?)", (clave, json.dumps(datos, ensure_ascii=False), time.strftime("%Y-%m-%d"), esp))
+
+def receta_misma_fuente(esp, autor, titulo):
+    """Id de la receta del espacio con el mismo origen (autor) y el mismo plato, o None."""
+    for r in con().execute("SELECT id, autor, titulo FROM recetas WHERE espacio=?", (esp,)):
+        if misma_fuente(autor, titulo, r["autor"], r["titulo"]): return r["id"]
+    return None
+def pendientes_autor(n=2):
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (autor='' OR autor IS NULL) AND url IS NOT NULL AND COALESCE(autor_intento,0)<2 ORDER BY id DESC LIMIT ?", (n,))]
