@@ -51,8 +51,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self._renovar = None; ruta = self.path.split("?")[0]; q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
         if ruta == "/healthz": return self._resp(200, '{"ok":true}')
-        if ruta in ("/icon.png", "/icon-192.png", "/favicon.png"): return self._resp(200, leer(ruta[1:]), "image/png", {"Cache-Control": "public, max-age=86400"})
-        if ruta == "/favicon.ico": return self._resp(302, "", "text/plain", {"Location": "/favicon.png"})
+        if ruta in ("/icon.png", "/icon-192.png", "/favicon.png", "/apple-touch-icon.png"): return self._resp(200, leer(ruta[1:]), "image/png", {"Cache-Control": "public, max-age=86400"})
+        if ruta == "/favicon.ico": return self._resp(200, leer("favicon.ico"), "image/x-icon", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")
         if ruta == "/ptr.js": return self._resp(200, leer("pull_to_refresh.js"), "application/javascript; charset=utf-8", {"Cache-Control": "public, max-age=3600"})
         if U.get(self, ruta, self.path.partition("?")[2]): return

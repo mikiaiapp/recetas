@@ -134,7 +134,7 @@ button{width:100%;font:inherit;font-weight:600;font-size:1rem;padding:.8rem;bord
 code{background:#f1f5f9;padding:.15rem .4rem;border-radius:6px;font-size:.85rem;word-break:break-all}'''
 def pagina(titulo, cuerpo, extra_head=""):
     return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
-            f'<link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/icon.png"><title>{html.escape(titulo)}</title><link rel="manifest" href="/manifest.webmanifest"><style>{CSS}{PK.CSS}</style>{extra_head}</head><body><div class="t"><img class="l" src="/icon.png" alt="">'
+            f'<link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>{html.escape(titulo)}</title><link rel="manifest" href="/manifest.webmanifest"><style>{CSS}{PK.CSS}</style>{extra_head}</head><body><div class="t"><img class="l" src="/icon.png" alt="">'
             f'<h1>{html.escape(titulo)}</h1>{cuerpo}</div></body></html>')
 def _msg(tipo, t): return f'<div class="{tipo}">{html.escape(t)}</div>' if t else ""
 def _nxt(n): return n if isinstance(n, str) and n.startswith("/") and not n.startswith("//") else "/"
