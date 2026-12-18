@@ -26,7 +26,7 @@
 | 📲 **Comparte y olvídate** | Pulsa *Compartir* en cualquier red social o web y elige **Guardar receta**. La app lee el vídeo o la página y monta la ficha. |
 | 🤖 **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace: nunca inventa. |
 | 🗂️ **Navegación simple** | Por defecto ves todas tus recetas. Toca **Recetarios** para verlos como lista y entra en uno para ver sus recetas. Las recetas se etiquetan solas (dulce/salado, plato) con IA y entonces aparecen los filtros. |
-| 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para eliminar, **← desliza** para pasarla a un recetario. Clasificar 20 recetas lleva un minuto. |
+| 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para pasarla a un recetario, **← desliza** para eliminarla (igual en *Descubrir*: guardar en un recetario o descartar). Clasificar 20 recetas lleva un minuto. |
 | 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el vídeo original (Instagram, TikTok, YouTube, Vimeo, Facebook) se ve **al final de la receta, sin salir de la app**. |
 | 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
 | 🎲 **«Sorpréndeme»** | ¿No sabes qué cenar? Una receta al azar con filtros: dulce o salado, entrante, primero, segundo, postre, **sin horno**. |
@@ -69,7 +69,7 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 ## 📲 El atajo del iPhone
 
-La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla.
+La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla. El atajo te **pregunta en qué recetario** guardarla (la lista se pide a la app en cada uso, así que los recetarios nuevos aparecen solos).
 
 1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal, revocable y solo sirve para guardar recetas).
 2. Pulsa **Copiar prompt del atajo** (ya incluye tu dirección y tu clave).
@@ -86,16 +86,18 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
 
 1. «Obtener texto de» la Entrada del atajo. Guárdalo en una variable «Texto».
 2. «Obtener URL de» la variable «Texto» y quédate solo con la primera. Guárdala en una variable «Enlace».
-3. «Obtener contenido de URL»:
+3. «Obtener contenido de URL» (método GET): https://TU_DOMINIO/api/recetarios/nombres con la cabecera «Authorization» = Bearer TU_CLAVE.
+4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «lista» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?». Guarda la elección en una variable «Recetario».
+5. «Obtener contenido de URL»:
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con dos campos de tipo texto: «url» = la variable «Enlace» y «texto» = la variable «Texto».
-4. «Obtener diccionario de» el contenido de la URL.
-5. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
-6. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
+   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «url» = la variable «Enlace», «texto» = la variable «Texto» y «recetario» = la variable «Recetario».
+6. «Obtener diccionario de» el contenido de la URL.
+7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
+8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
 
-No pidas confirmaciones, no abras otras apps y no añadas más acciones.
+No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 ```
 
 </details>

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS recetarios(id INTEGER PRIMARY KEY, espacio INTEGER NO
 CREATE TABLE IF NOT EXISTS recetario_receta(recetario_id INTEGER, receta_id INTEGER, por TEXT, fecha TEXT, PRIMARY KEY(recetario_id, receta_id));
 CREATE TABLE IF NOT EXISTS descubrir(id INTEGER PRIMARY KEY, clave TEXT UNIQUE, datos TEXT, tanda TEXT);
 CREATE TABLE IF NOT EXISTS fuentes(id INTEGER PRIMARY KEY, espacio INTEGER NOT NULL, url TEXT, feed TEXT NOT NULL, nombre TEXT, UNIQUE(espacio, feed));
+CREATE TABLE IF NOT EXISTS descartadas(espacio INTEGER, did INTEGER, PRIMARY KEY(espacio, did));
 CREATE TABLE IF NOT EXISTS vistas(espacio INTEGER, clave TEXT, PRIMARY KEY(espacio, clave));
 CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
@@ -240,7 +241,9 @@ def aleatoria(email, **f):
 def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
     c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
     esp = espacio(email); urls, fichas = _ya_guardado(esp); urls = {normalizar_url(u) for u in urls}
+    descartadas = {r[0] for r in c.execute("SELECT did FROM descartadas WHERE espacio=?", (esp,))}
     for r in c.execute("SELECT * FROM descubrir WHERE espacio IS NULL OR espacio=? ORDER BY (espacio IS NULL), CASE WHEN espacio IS NULL THEN id ELSE -id END", (esp,)):
+        if r["id"] in descartadas: continue
         d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
         if normalizar_url(d.get("url") or "https://www.instagram.com/reel/%s" % d.get("id", "")) in urls or any(misma_fuente(d.get("author", ""), d.get("title", ""), a, t) for a, t in fichas): continue    # ya está en un recetario
         d["cat"] = "" if d.get("type") == "dulce" else categoria_de(d.get("title", ""), d.get("ing", []))
@@ -389,3 +392,35 @@ def receta_misma_fuente(esp, autor, titulo):
     return None
 def pendientes_autor(n=2):
     return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (autor='' OR autor IS NULL) AND url IS NOT NULL AND COALESCE(autor_intento,0)<2 ORDER BY id DESC LIMIT ?", (n,))]
+
+# ------------------------------------------------------------------ Descubrir: descartar y guardar directamente en un recetario
+def descartar(did, email):
+    """Quita una propuesta de Descubrir para todo el espacio (no vuelve a salir)."""
+    esp = espacio(email)
+    if not con().execute("SELECT 1 FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, esp)).fetchone(): raise ValueError("no existe")
+    con().execute("INSERT OR IGNORE INTO descartadas VALUES(?,?)", (esp, did))
+
+def guardar_descubrir(did, email, recetario_id):
+    """Guarda la propuesta de Descubrir en el recetario elegido (genérico); sin recetario, queda en la bandeja. Devuelve el id de la receta."""
+    with CERROJO:
+        marcada, rid = estrella(did, email)
+        if not marcada:                       # ya estaba marcada: estrella() la desmarcó; se vuelve a marcar
+            marcada, rid = estrella(did, email)
+        if recetario_id:
+            actuales = [x for x in obtener(rid, email)["recetarios"] if con().execute("SELECT 1 FROM recetarios WHERE id=? AND propietario IS NULL", (x,)).fetchone()]
+            fijar_recetarios(rid, actuales + [int(recetario_id)], email)
+        return rid
+
+def colocar_por_nombre(rid, nombre, email):
+    """Asocia la receta al recetario genérico con ese nombre (sin distinguir mayúsculas). Devuelve el nombre si existe, o ''."""
+    nombre = (nombre or "").strip()
+    if not nombre: return ""
+    with CERROJO:
+        f = con().execute("SELECT id, nombre FROM recetarios WHERE espacio=? AND propietario IS NULL AND lower(nombre)=lower(?)", (espacio(email), nombre)).fetchone()
+        if not f: return ""
+        actuales = [x for x in obtener(rid, email)["recetarios"] if con().execute("SELECT 1 FROM recetarios WHERE id=? AND propietario IS NULL", (x,)).fetchone()]
+        fijar_recetarios(rid, actuales + [f["id"]], email); return f["nombre"]
+
+def nombres_recetarios(email):
+    """Para el atajo: «Pendiente de clasificar» y los recetarios genéricos, en orden."""
+    return ["Pendiente de clasificar"] + [r["nombre"] for r in con().execute("SELECT nombre FROM recetarios WHERE espacio=? AND propietario IS NULL ORDER BY nombre", (espacio(email),))]

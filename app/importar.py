@@ -234,7 +234,15 @@ def ia(texto, url):
     except Exception as e:
         print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
 
-def importar(url, texto, email):
+def importar(url, texto, email, recetario=""):
+    """Como _importar, y si se indica el nombre de un recetario existente, deja la receta en él (en vez de en «Pendiente de clasificar»)."""
+    r, nueva, msg = _importar(url, texto, email)
+    puesto = A.colocar_por_nombre(r["id"], recetario, email) if recetario and recetario.strip().lower() != "pendiente de clasificar" else ""
+    if puesto: msg = msg.rstrip(".") + ". En «%s»." % puesto
+    elif recetario and recetario.strip().lower() != "pendiente de clasificar": msg += " (No encuentro el recetario «%s»; queda en Pendiente de clasificar.)" % recetario.strip()[:40]
+    return A.obtener(r["id"], email) or r, nueva, msg
+
+def _importar(url, texto, email):
     """Devuelve (receta, nueva, mensaje)."""
     url = A.normalizar_url(url)
     if not url and not (texto or "").strip(): raise ValueError("falta el enlace o el texto")

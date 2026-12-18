@@ -56,9 +56,10 @@ class H(BaseHTTPRequestHandler):
         if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")
         if ruta == "/ptr.js": return self._resp(200, leer("pull_to_refresh.js"), "application/javascript; charset=utf-8", {"Cache-Control": "public, max-age=3600"})
         if U.get(self, ruta, self.path.partition("?")[2]): return
-        e = self._auth()
+        e = self._auth(permitir_token=(ruta == "/api/recetarios/nombres"))
         if not e: return
         try:
+            if ruta == "/api/recetarios/nombres": return self._json({"ok": True, "lista": A.nombres_recetarios(e)})
             if ruta in ("/", "/index.html"):
                 return self._resp(200, leer("index.html").replace(b"<!--USUARIO-->", ("<script>window.APP_USER=" + json.dumps({"email": e, "invitar": True}).replace("</", "<\\/") + "</script>").encode(), 1), "text/html; charset=utf-8")
             if ruta == "/api/recetarios": return self._json({"ok": True, "recetarios": A.recetarios(e), "propio": A.recetario_propio(e)})
@@ -121,7 +122,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if ruta == "/api/ping": return self._json({"ok": True, "usuario": e})
             if ruta == "/api/importar":
-                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e)
+                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e, str(d.get("recetario") or ""))
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
             if ruta == "/api/migrar":
                 it = self._cuerpo(maximo=3_000_000).get("recetas")
@@ -135,6 +136,10 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._err("no existe", 404)
                 I.localizar_imagen(rid); return self._json({"ok": True, "imagen": (A.obtener(rid, e) or {}).get("imagen", "")})
             if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico(self._cuerpo().get("nombre"), e)})
+            if ruta.startswith("/api/descubrir/") and ruta.endswith("/descartar"):
+                A.descartar(int(ruta.split("/")[3]), e); return self._json({"ok": True})
+            if ruta.startswith("/api/descubrir/") and ruta.endswith("/guardar"):
+                rid = A.guardar_descubrir(int(ruta.split("/")[3]), e, self._cuerpo().get("recetario")); return self._json({"ok": True, "receta_id": rid})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/estrella"):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
             if ruta == "/api/fuentes":
