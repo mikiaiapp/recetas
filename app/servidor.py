@@ -151,7 +151,7 @@ class H(BaseHTTPRequestHandler):
                 if not url:
                     m = re.search(r"https?://\S+", texto); url = m.group(0) if m else ""
                 url = url.split()[0] if url else ""
-                if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «url» = Enlace y «texto» = Texto." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
+                if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «texto» debe ser la variable «Texto» (la entrada compartida)." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
                 r, nueva, msg = I.importar(url, texto, e, d.get("recetario") or "")
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
             if ruta == "/api/migrar":
