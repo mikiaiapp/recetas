@@ -31,7 +31,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
@@ -204,7 +204,7 @@ def tipo_de(titulo, ingredientes=()):
     t = _n(titulo)
     return "dulce" if any(k in t for k in DULCES) else "salado"
 def _fila(r, c=None):
-    d = dict(r); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
+    d = dict(r); d["original"] = json.loads(d.get("original") or "null"); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
     d.pop("texto_original", None)
     d["recetarios"] = [x["recetario_id"] for x in con().execute("SELECT recetario_id FROM recetario_receta WHERE receta_id=?", (d["id"],))]
     return d
@@ -221,6 +221,7 @@ def crear(datos, email):
             (esp, url or None, titulo, (datos.get("autor") or "")[:80], datos.get("plataforma") or plataforma(url), (datos.get("imagen") or "")[:500], (datos.get("tiempo") or "")[:200], (datos.get("raciones") or "")[:60],
              json.dumps(list(datos.get("ingredientes") or [])[:80], ensure_ascii=False), json.dumps(list(datos.get("pasos") or [])[:80], ensure_ascii=False), (datos.get("notas") or "")[:2000],
              datos.get("tipo") or "", datos.get("plato") or "", 1 if datos.get("sin_horno") else 0, datos.get("estado") or "guardada", (datos.get("texto_original") or "")[:20000], email, ahora())).lastrowid
+        if datos.get("adaptada"): c.execute("UPDATE recetas SET adaptada=?, original=? WHERE id=?", (str(datos["adaptada"])[:80], json.dumps(datos.get("original") or {}, ensure_ascii=False)[:30000], rid))
         cat = datos.get("categoria") or ("" if (datos.get("tipo") == "dulce" or tipo_de(titulo) == "dulce") else categoria_de(titulo, datos.get("ingredientes")))
         if cat: c.execute("UPDATE recetas SET categoria=? WHERE id=?", (cat, rid))
         asociar(rid, recetario_propio(email), email)
@@ -264,7 +265,7 @@ def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, esta
     base, a = _filtro(email, q, recetario, tipo, plato, sin_horno, estado, categoria)
     out = []
     for r in con().execute("SELECT DISTINCT r.*" + base + " ORDER BY r.id DESC LIMIT ? OFFSET ?", a + [limite, int(desde)]):
-        d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); out.append(d)
+        d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); d.pop("original", None); out.append(d)
     return out
 
 def contar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", categoria=""):
@@ -306,7 +307,7 @@ def estrella(did, email):
         c.execute("INSERT OR IGNORE INTO estrellas VALUES(?,?)", (email, did))
         rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": plataforma(url), "tiempo": d.get("time", ""),
                         "ingredientes": d.get("ing", []), "pasos": d.get("steps", []), "notas": " ".join(x for x in (d.get("why"), d.get("note")) if x),
-                        "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno")}, email)
+                        "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno"), "adaptada": d.get("adaptada"), "original": d.get("original")}, email)
         return True, rec["id"]
 
 # ------------------------------------------------------------------ tokens del atajo

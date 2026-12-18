@@ -264,6 +264,8 @@ def adaptar(datos):
                 'Responde solo JSON con: titulo, ingredientes (lista), pasos (lista), tiempo (texto breve como «45 min»), notas (texto, vacío si no hay).\n\nReceta:\n' + json.dumps({"titulo": datos.get("titulo"), "ingredientes": ing, "pasos": pasos, "tiempo": datos.get("tiempo") or "", "notas": datos.get("notas") or ""}, ensure_ascii=False))
     if not d or len(d.get("ingredientes") or []) != len(ing) or len(d.get("pasos") or []) != len(pasos): return datos, False
     nuevo = dict(datos); nuevo["ingredientes"] = [str(x) for x in d["ingredientes"]]; nuevo["pasos"] = [str(x) for x in d["pasos"]]
+    nuevo["adaptada"] = "traducida al castellano y medidas convertidas al sistema español" if idioma and unidades else ("traducida al castellano" if idioma else "medidas convertidas al sistema español")
+    nuevo["original"] = {"titulo": datos.get("titulo"), "ingredientes": ing, "pasos": pasos, "tiempo": datos.get("tiempo") or "", "notas": datos.get("notas") or ""}
     if d.get("titulo"): nuevo["titulo"] = str(d["titulo"])[:200]
     if d.get("tiempo"): nuevo["tiempo"] = str(d["tiempo"])[:100]
     if "notas" in datos or d.get("notas"): nuevo["notas"] = str(d.get("notas") or datos.get("notas") or "")
@@ -278,7 +280,7 @@ def traducir_receta(rid):
     if not (idioma or unidades): A.marcar_traduccion(rid, 9); return
     nuevo, ok = adaptar(datos)
     if ok:
-        c.execute("UPDATE recetas SET titulo=?, ingredientes=?, pasos=?, tiempo=?, notas=?, trad_intento=9 WHERE id=?", (nuevo["titulo"], json.dumps(nuevo["ingredientes"], ensure_ascii=False), json.dumps(nuevo["pasos"], ensure_ascii=False), nuevo.get("tiempo") or "", nuevo.get("notas") or "", rid))
+        c.execute("UPDATE recetas SET titulo=?, ingredientes=?, pasos=?, tiempo=?, notas=?, trad_intento=9, adaptada=?, original=? WHERE id=?", (nuevo["titulo"], json.dumps(nuevo["ingredientes"], ensure_ascii=False), json.dumps(nuevo["pasos"], ensure_ascii=False), nuevo.get("tiempo") or "", nuevo.get("notas") or "", nuevo.get("adaptada") or "", json.dumps(nuevo.get("original") or {}, ensure_ascii=False), rid))
     else: c.execute("UPDATE recetas SET trad_intento=COALESCE(trad_intento,0)+1 WHERE id=?", (rid,))          # fallo de la IA: hasta 2 intentos más (al llegar a 3 no se vuelve a mirar)
     if not ok and (c.execute("SELECT trad_intento FROM recetas WHERE id=?", (rid,)).fetchone()[0] or 0) >= 3: A.marcar_traduccion(rid, 9)
 
@@ -390,7 +392,7 @@ def _receta_de_entrada(e):
     if not (datos and datos.get("ingredientes") and datos.get("pasos")): return None
     datos, _ = adaptar(datos)               # a castellano y medidas españolas
     return {"id": e["url"], "url": e["url"], "title": datos.get("titulo") or e["titulo"], "author": e["autor"], "type": datos.get("tipo") or "", "course": datos.get("plato") or "",
-            "sinHorno": bool(datos.get("sin_horno")), "time": datos.get("tiempo") or "", "why": "", "ing": datos["ingredientes"][:60], "steps": datos["pasos"][:60], "note": ""}
+            "sinHorno": bool(datos.get("sin_horno")), "time": datos.get("tiempo") or "", "why": "", "ing": datos["ingredientes"][:60], "steps": datos["pasos"][:60], "note": "", "adaptada": datos.get("adaptada") or "", "original": datos.get("original") or None}
 
 ACT = {}      # espacio -> estado de la última actualización
 def _terminos(palabras):
