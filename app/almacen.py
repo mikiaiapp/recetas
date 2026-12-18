@@ -468,3 +468,29 @@ def total_recetas(email): return con().execute("SELECT COUNT(*) FROM recetas WHE
 def nombres_recetarios(email):
     """Para el atajo: «Pendiente de clasificar» y los recetarios genéricos, en orden."""
     return ["Pendiente de clasificar"] + [r["ruta"] for r in recetarios(email) if r["generico"]]
+
+# ------------------------------------------------------------------ renombrar y eliminar recetarios (solo los compartidos; las recetas nunca se borran)
+def _generico(rid, email):
+    r = con().execute("SELECT * FROM recetarios WHERE id=? AND espacio=? AND propietario IS NULL", (int(rid), espacio(email))).fetchone()
+    if not r: raise ValueError("ese recetario no existe")
+    return r
+
+def renombrar_recetario(rid, nombre, email):
+    nombre = (nombre or "").strip()[:60]
+    if not nombre: raise ValueError("nombre vacío")
+    with CERROJO:
+        r = _generico(rid, email)
+        if con().execute("SELECT 1 FROM recetarios WHERE espacio=? AND propietario IS NULL AND padre IS ? AND lower(nombre)=lower(?) AND id<>?", (r["espacio"], r["padre"], nombre, r["id"])).fetchone():
+            raise ValueError("ya existe un recetario con ese nombre aquí")
+        con().execute("UPDATE recetarios SET nombre=? WHERE id=?", (nombre, r["id"]))
+
+def borrar_recetario(rid, email):
+    """Elimina el recetario (debe estar sin subrecetarios). Sus recetas NO se borran: las que se queden sin recetario vuelven a «Pendiente de clasificar». Devuelve cuántas recetas había."""
+    with CERROJO:
+        r = _generico(rid, email); c = con()
+        if c.execute("SELECT 1 FROM recetarios WHERE padre=?", (r["id"],)).fetchone(): raise ValueError("tiene subrecetarios: elimínalos o vacíalos antes")
+        recetas = [x[0] for x in c.execute("SELECT receta_id FROM recetario_receta WHERE recetario_id=?", (r["id"],))]
+        c.execute("DELETE FROM recetario_receta WHERE recetario_id=?", (r["id"],)); c.execute("DELETE FROM recetarios WHERE id=?", (r["id"],))
+        for x in recetas:
+            if not c.execute("SELECT 1 FROM recetario_receta WHERE receta_id=?", (x,)).fetchone(): asociar(x, recetario_propio(email), email)
+        return len(recetas)

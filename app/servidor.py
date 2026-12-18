@@ -97,6 +97,7 @@ class H(BaseHTTPRequestHandler):
         if not e: return
         ruta = self.path.split("?")[0]
         try:
+            if ruta.startswith("/api/recetarios/"): n = A.borrar_recetario(int(ruta.rsplit("/", 1)[1]), e); return self._json({"ok": True, "recetas": n})
             if ruta.startswith("/api/fuentes/"): A.fuente_baja(e, int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True})
             if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
             if ruta.startswith("/api/receta/"):
@@ -111,6 +112,8 @@ class H(BaseHTTPRequestHandler):
         e = self._auth()
         if not e: return
         try:
+            if self.path.startswith("/api/recetarios/"):
+                A.renombrar_recetario(int(self.path.split("?")[0].rsplit("/", 1)[1]), self._cuerpo().get("nombre"), e); return self._json({"ok": True})
             if self.path.startswith("/api/receta/"):
                 r = A.editar(int(self.path.split("?")[0].rsplit("/", 1)[1]), self._cuerpo(), e); return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
         except (ValueError, IndexError) as x: return self._err(str(x)[:200])
