@@ -77,7 +77,7 @@ APP_URL=http://localhost:8093
 GEMINI_API_KEY=            # opcional: sin ella solo se leen webs con datos de receta
 ```
 
-> ⚠️ En el `docker-compose.yml`, la línea de `volumes` apunta a una carpeta del servidor del autor (`/volume1/docker/recetas/data`): **cámbiala por la tuya** (por ejemplo `./data:/data`) y borra la línea transitoria `recetas_data:/viejo:ro` y el apartado `volumes:` del final (solo sirven para migrar una instalación antigua).
+> 💾 Los datos se guardan en una carpeta del servidor: por defecto `/volume1/docker/recetas/data` (la del autor, en un NAS Synology). En tu instalación pon en el `.env` **`RECETAS_DATOS=./data`** (o la carpeta que prefieras); se crea sola.
 
 ```bash
 docker compose up -d --build
@@ -135,9 +135,10 @@ No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 | `RECETAS_IA_MODELO` | no | Modelo de Gemini (por defecto `gemini-2.5-flash`). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Correo por SMTP (verificación, invitaciones, recuperación). |
 | `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | no | Alternativa: servicio de correo central (`POST <URL>/send`); tiene prioridad sobre SMTP. |
+| `RECETAS_DATOS` | no | Carpeta del servidor para los datos (por defecto `/volume1/docker/recetas/data`; en una instalación nueva, `./data`). |
 | `PORT_EXTERNO`, `TZ` | no | Puerto publicado (8093) y zona horaria. |
 
-**Datos y copias:** todo (base SQLite, usuarios y fotos) vive en la carpeta montada en `/data`. Haz copia de esa carpeta y lo tienes todo.
+**Datos y copias:** todo (base SQLite, usuarios y fotos) vive en la carpeta indicada en `RECETAS_DATOS`. Haz copia de esa carpeta y lo tienes todo. *Ajustes* muestra de dónde está leyendo la app (carpeta o volumen de Docker), el tamaño de la base y el número de fotos.
 
 ## 🛠️ Para curiosos
 

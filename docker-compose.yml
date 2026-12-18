@@ -7,8 +7,7 @@ services:
     ports:
       - "${PORT_EXTERNO:-8093}:8080"
     volumes:
-      - /volume1/docker/recetas/data:/data                       # carpeta visible en el NAS (se crea sola)
-      - recetas_data:/viejo:ro                    # TRANSITORIO: volumen anterior; sus datos se copian solos la primera vez. Borra esta línea y el apartado «volumes» cuando compruebes que todo está en la carpeta
+      - ${RECETAS_DATOS:-/volume1/docker/recetas/data}:/data      # carpeta del servidor donde se guardan los datos (RECETAS_DATOS=./data en una instalación nueva)
     environment:
       # Acceso (obligatorias: sin ellas la app no arranca)
       - JWT_SECRET=${JWT_SECRET:?define JWT_SECRET en las variables del stack}
@@ -28,5 +27,3 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - RECETAS_IA_MODELO=${RECETAS_IA_MODELO:-gemini-2.5-flash}
       - TZ=${TZ:-Europe/Madrid}
-volumes:
-  recetas_data:

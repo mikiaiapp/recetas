@@ -495,8 +495,43 @@ def _consultas(inc, tipos):
     """Búsquedas: las palabras del filtro (o la época del año) combinadas con cada tipo de plato elegido (hasta 4); sin tipos, tres variantes."""
     base = " ".join(inc) if inc else EPOCA.get(time.localtime().tm_mon, "")
     kws = [TIPOS[x] for x in (tipos or []) if x in TIPOS][:4]
-    if kws: return [re.sub(r"\s+", " ", "receta %s %s" % (base, k)).strip() for k in kws]
-    return [re.sub(r"\s+", " ", x).strip() for x in ("receta " + base + " fácil", base + " recetas caseras", "receta " + base + " paso a paso")]
+    if kws: return [re.sub(r"\s+", " ", "receta %s %s ingredientes" % (base, k)).strip() for k in kws]
+    return [re.sub(r"\s+", " ", x).strip() for x in ("receta " + base + " ingredientes y preparación", base + " recetas caseras ingredientes", "receta " + base + " paso a paso ingredientes")]
+
+# ---- lector de recetas sin IA: busca «Ingredientes» y «Preparación» en descripciones y pies de vídeo
+_CAB_PRE = r"preparaci[oó]n|elaboraci[oó]n|pasos?|procedimiento|instrucciones|modo de (?:hacer|preparaci[oó]n)|c[oó]mo (?:se )?hac(?:er|e)|manos a la obra|receta"
+_FIN = re.compile(r"^(?:#|https?://|www\.)|suscr[ií]b|s[ií]gueme|siguenos|s[ií]guenos|guarda (?:este|esta|el)|comparte|dale (?:a )?like|etiqueta a|redes sociales|instagram|tiktok|colabora|enlaces|m[aá]s recetas|music|m[uú]sica|copyright|todos los derechos|s[ií]gueme|follow|subscribe|\bmi (?:libro|canal|web)\b|@\w+", re.I)
+def _limpia(l): return re.sub(r"^\d+\s*[.)\-–]\s+", "", re.sub(r"^[\W_]+", "", l.strip())).strip(" -–")
+def _en_pasos(txt):
+    pasos = [x for x in (re.sub(r"\s*#\w+", "", _limpia(l)).strip() for l in txt) if x]
+    if len(pasos) == 1 and re.search(r"[.!?]\s+\S", pasos[0]): pasos = [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=\S)", pasos[0]) if x.strip()]
+    return [x[:600] for x in pasos][:40]
+def extraer_basico(texto):
+    """(ingredientes, pasos) si el texto trae una sección «Ingredientes» y otra de preparación con contenido; si no, None. No inventa nada: solo recorta lo que está escrito."""
+    texto = html.unescape(texto or "").replace("\r", "")
+    L = texto.split("\n")
+    cab = lambda l, pat: re.match(r"^[\W_]*(?:%s)\b(?:[^:\n]{0,40}:)?\s*(.*)$" % pat, l.strip(), re.I)
+    resto = lambda l, pat: (lambda m: m.group(1) if m and ":" in l[:m.start(1)] else "")(cab(l, pat))
+    ii = next((k for k, l in enumerate(L) if cab(l, r"ingredientes?") and len(l.strip()) < 140), None)
+    ip = next((k for k in range(ii + 1, len(L)) if cab(L[k], _CAB_PRE) and len(L[k].strip()) < 140), None) if ii is not None else None
+    if ii is not None and ip is not None:
+        r0 = resto(L[ii], r"ingredientes?")
+        ing = ([r0] if r0 else []) + L[ii + 1:ip]
+        ing = [x for x in (_limpia(l) for l in ing) if x and not _FIN.search(x)]
+        if len(ing) == 1 and re.search(r"[,;]", ing[0]): ing = [x.strip() for x in re.split(r"[,;]", ing[0]) if x.strip()]
+        pr = resto(L[ip], _CAB_PRE); cuerpo = [pr] if pr else []
+        for l in L[ip + 1:]:
+            if _FIN.search(l.strip()): break
+            cuerpo.append(l)
+        pasos = _en_pasos(cuerpo); ing = [x[:160] for x in ing][:40]
+        if len(ing) >= 2 and pasos: return ing, pasos
+    m = re.search(r"ingredientes?\s*[:\-]?\s*(?P<ing>.{10,900}?)[\s.]*(?:%s)\s*[:\-]?\s*(?P<pas>.{20,2500})" % _CAB_PRE, re.sub(r"[ \t]*\n+[ \t]*", " \n ", texto).strip(), re.I | re.S)   # todo en una línea (pies de Instagram)
+    if m:
+        ing = [x.strip(" .") for x in re.split(r"[,;\n]", m.group("ing")) if x.strip(" .")]
+        cuerpo = re.split(r"\s#|https?://|suscr[ií]b|s[ií]gueme|@\w+", m.group("pas"), 1, flags=re.I)[0]
+        pasos = _en_pasos(cuerpo.split("\n"))
+        if len(ing) >= 2 and pasos: return [x[:160] for x in ing][:40], pasos
+    return None
 
 COCINA = re.compile(r"receta|cocin|ingrediente|prepar|casero|casera|paso a paso|f[aá]cil|r[aá]pid|aperitivo|entrante|postre|tarta|pastel|men[uú]|canap[eé]|plato|salsa|horno|sart[eé]n|thermomix|airfryer|freidora|guiso|croqueta|bizcocho|galleta|ensalada", re.I)
 def parece_receta(c):
@@ -504,16 +539,21 @@ def parece_receta(c):
     return bool(COCINA.search((c.get("titulo") or "") + " " + (c.get("desc") or "")[:600]))
 
 def _propuesta_social(c):
-    """Propuesta de Descubrir a partir de una publicación: con receta verificada (IA sobre su texto) o, si no la hay, solo el vídeo con su popularidad."""
+    """Propuesta de Descubrir a partir de una publicación, SOLO con receta escrita (ingredientes y pasos): la lee la IA (Gemini) y, si no, el lector básico de «Ingredientes / Preparación».
+    Devuelve None si no trae receta."""
     desc = c.get("desc") or ""
-    if c["plataforma"] == "YouTube" and CLAVE_IA: desc = _yt_descripcion(c["url"])
+    if c["plataforma"] == "YouTube": desc = _yt_descripcion(c["url"]) or desc
     e = {"titulo": c["titulo"], "url": c["url"], "desc": desc, "autor": c["autor"]}
     d = _receta_de_entrada(e) if (CLAVE_IA and len(desc) > 60) else None
-    titulo = re.sub(r"\s+", " ", re.sub(r"[?¿!¡]{2,}|#\w+", "", (d or {}).get("title") or c["titulo"] or "")).strip(" -–|·") or "Receta de " + c["plataforma"]
+    if not d:
+        b = extraer_basico(desc)
+        if not b: return None
+        datos, _ = adaptar({"titulo": c["titulo"], "ingredientes": b[0], "pasos": b[1]})
+        d = {"title": datos.get("titulo") or c["titulo"], "type": "", "course": "", "sinHorno": False, "time": "", "ing": datos["ingredientes"], "steps": datos["pasos"], "adaptada": datos.get("adaptada") or "", "original": datos.get("original")}
+    titulo = re.sub(r"\s+", " ", re.sub(r"[?¿!¡]{2,}|#\w+", "", d.get("title") or c["titulo"] or "")).strip(" -–|·") or "Receta de " + c["plataforma"]
     base = {"id": c["url"], "url": c["url"], "title": titulo[:120], "author": c["autor"], "plataforma": c["plataforma"],
             "stats": {k: c[k] for k in ("vistas", "likes", "comentarios") if c.get(k)}, "type": "", "course": "", "sinHorno": False, "time": "", "why": "", "ing": [], "steps": [], "note": ""}
-    if d: base.update({k: d[k] for k in ("type", "course", "sinHorno", "time", "ing", "steps", "adaptada", "original") if k in d and d[k] not in (None, "")})
-    else: base["sinReceta"] = True
+    base.update({k: d[k] for k in ("type", "course", "sinHorno", "time", "ing", "steps", "adaptada", "original") if k in d and d[k] not in (None, "")})
     return base
 
 def _terminos(palabras):
@@ -531,22 +571,24 @@ def _coincide(texto, inc, exc):
 
 OBJETIVO = 30
 def actualizar(email, palabras="", plataformas=None, tipos=None):
-    """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro y los tipos de plato elegidos o, sin ellos, la época del año) y
-    añade a Descubrir hasta 30 propuestas nuevas, que no estén ya guardadas ni vistas, repartidas entre las plataformas; además lee las fuentes propias del espacio, si las hay.
-    Solo se ejecuta cuando el usuario lo pide. Una a la vez por espacio, con 1 minuto de espera."""
+    """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro y los tipos de plato elegidos o, sin ellos, la época del año) y añade a
+    Descubrir hasta 30 propuestas nuevas CON RECETA ESCRITA (ingredientes y pasos: los lee la IA o, si no hay, el lector básico), que no estén ya guardadas ni vistas y repartidas entre las
+    plataformas; además lee las fuentes propias del espacio, si las hay. Publica su progreso (fase, leídas, nuevas). Solo se ejecuta cuando el usuario lo pide; 1 minuto de espera entre búsquedas."""
     esp = A.espacio(email); est = ACT.get(esp, {}); inc, exc = _terminos(palabras)
     plat = [p for p in (plataformas or ["youtube", "instagram", "tiktok"]) if p in ("youtube", "instagram", "tiktok")] or ["youtube", "instagram", "tiktok"]
     tipos = [x for x in (tipos or []) if x in TIPOS]
     if est.get("corre"): return {"estado": "en_curso"}
     if est.get("fin") and time.time() - est["fin"] < 60: return {"estado": "espera", "minutos": 1}
-    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}}
+    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}, "fase": "Preparando la búsqueda…", "objetivo": OBJETIVO, "leidas": 0, "total": 0, "descartadas": 0}
+    def fase(**k): ACT[esp].update(k)
     def trabajo():
-        n = rev = coin = 0; fallos = []; por_plat = {}; qs = _consultas(inc, tipos); listas = {}
+        n = rev = coin = desc = 0; fallos = []; por_plat = {}; qs = _consultas(inc, tipos); listas = {}
         try:
-            for nombre, fn in (("youtube", _yt_candidatos), ("instagram", _ig_candidatos), ("tiktok", _tt_candidatos)):
+            for nombre, fn, etiqueta in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")):
                 if nombre not in plat: continue
+                fase(fase="Buscando en %s las recetas más vistas…" % etiqueta)
                 try: cands = fn(qs)
-                except Exception as x: fallos.append(nombre.capitalize()); print("[recetas] descubrir", nombre, type(x).__name__, flush=True); continue
+                except Exception as x: fallos.append(etiqueta); print("[recetas] descubrir", nombre, type(x).__name__, flush=True); continue
                 libres = []
                 for c in cands:
                     if A.vista(esp, c["url"]): continue
@@ -556,20 +598,26 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                     if A.repetida(esp, c["url"], c["autor"], c["titulo"]): A.marcar_vista(esp, c["url"]); continue
                     libres.append(c)
                 listas[nombre] = libres
-            elegidas = []                                                    # reparto por turnos entre plataformas hasta 30; lo que sobre de una lo ocupan las otras
-            while len(elegidas) < OBJETIVO and any(listas.values()):
+            orden = []                                                   # reparto por turnos entre plataformas; lo que no aporta una lo ocupan las otras
+            while any(listas.values()) and len(orden) < 100:
                 for nombre in list(listas):
-                    if listas[nombre] and len(elegidas) < OBJETIVO: elegidas.append(listas[nombre].pop(0))
-            coin = len(elegidas)
+                    if listas[nombre]: orden.append(listas[nombre].pop(0))
+            coin = len(orden); fase(fase="Leyendo las recetas (ingredientes y pasos)…", total=len(orden))
             def una(c):
                 try: return c, _propuesta_social(c)
                 except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=2 if CLAVE_IA else 4) as pool:
-                for c, d in pool.map(una, elegidas):
-                    A.marcar_vista(esp, c["url"])
-                    if d and not A.repetida(esp, c["url"], d["author"], d["title"]):
-                        A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n
+                for k in range(0, len(orden), 8):                        # por tandas de 8, hasta reunir 30 con receta completa
+                    if n >= OBJETIVO: break
+                    for c, d in pool.map(una, orden[k:k + 8]):
+                        ACT[esp]["leidas"] += 1
+                        if n >= OBJETIVO: continue
+                        A.marcar_vista(esp, c["url"])
+                        if not d: desc += 1; ACT[esp]["descartadas"] = desc; continue         # sin receta escrita: no se propone
+                        if not A.repetida(esp, c["url"], d["author"], d["title"]):
+                            A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n; ACT[esp]["por"] = dict(por_plat)
+            if A.fuentes(email): fase(fase="Leyendo tus fuentes propias…")
             for f in A.fuentes(email):                  # fuentes propias (opcionales): canales y blogs que el usuario haya añadido
                 for e in leer_feed(_get(f["feed"]))[1][:(30 if (inc or exc) else 8)]:
                     if A.vista(esp, e["url"]): continue
@@ -580,6 +628,6 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                     d = _receta_de_entrada(e)
                     if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1; por_plat["Fuentes propias"] = por_plat.get("Fuentes propias", 0) + 1
         except Exception as x: print("[recetas] actualizar:", type(x).__name__, str(x)[:80], flush=True)
-        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "por": por_plat, "fin": time.time()}
+        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "por": por_plat, "descartadas": desc, "objetivo": OBJETIVO, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
 def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})

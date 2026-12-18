@@ -97,7 +97,7 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
                 b, ct = A.leer_imagen(rid)
                 return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
-            if ruta == "/api/estado": return self._json({"ok": True, "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else ""})
+            if ruta == "/api/estado": return self._json({"ok": True, "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else "", "datos": _datos_info()})
             if ruta == "/api/fuentes": return self._json({"ok": True, "fuentes": A.fuentes(e)})
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
@@ -186,6 +186,19 @@ class H(BaseHTTPRequestHandler):
         except (ValueError, IndexError) as x: return self._err(str(x)[:200])
         except Exception as x: print("[recetas] error en", ruta, type(x).__name__, str(x)[:160], flush=True); return self._err("error interno (%s)" % type(x).__name__, 500)
         self._err("no encontrado", 404)
+
+def _datos_info():
+    """Dónde están realmente los datos: lo dice el propio sistema de ficheros del contenedor (carpeta del servidor o volumen oculto de Docker), con su contenido."""
+    d = os.environ.get("DATA_DIR", "/data"); origen = ""
+    try:
+        for l in open("/proc/self/mountinfo"):
+            c = l.split()
+            if len(c) > 4 and c[4] == d: origen = c[3]
+    except Exception: pass
+    fotos = len(os.listdir(os.path.join(d, "img"))) if os.path.isdir(os.path.join(d, "img")) else 0
+    try: mb = round(os.path.getsize(os.path.join(d, "recetas.db")) / 1048576, 1)
+    except Exception: mb = 0
+    return {"origen": origen, "tipo": "volumen de Docker" if "/volumes/" in origen else ("carpeta del servidor" if origen else "desconocido"), "mb": mb, "fotos": fotos}
 
 def _fotos():
     """Segundo plano: guarda poco a poco las fotos de las recetas que aún no la tienen (una cada 6 s)."""
