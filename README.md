@@ -70,7 +70,7 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 ## 📲 El atajo del iPhone
 
-La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla. El atajo te **pregunta en qué recetario(s)** guardarla (puedes elegir varios) (la lista se pide a la app en cada uso, así que los recetarios nuevos aparecen solos).
+La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla. El atajo te **pregunta en qué recetario(s)** guardarla (puedes elegir varios) y, si el elegido tiene subrecetarios, **te pregunta también en cuál** (la lista se pide a la app en cada uso, así que los recetarios nuevos aparecen solos).
 
 1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal, revocable y solo sirve para guardar recetas).
 2. Pulsa **Copiar prompt del atajo** (ya incluye tu dirección y tu clave).
@@ -88,15 +88,19 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
 1. «Obtener texto de» la Entrada del atajo. Guárdalo en una variable «Texto».
 2. «Obtener URL de» la variable «Texto» y quédate solo con la primera. Guárdala en una variable «Enlace».
 3. «Obtener contenido de URL» (método GET): https://TU_DOMINIO/api/recetarios/nombres con la cabecera «Authorization» = Bearer TU_CLAVE.
-4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «lista» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» (las opciones pueden ser rutas como «Marta › Dulce») y con la opción «Seleccionar varios» activada (se puede elegir más de uno). Guarda la elección en una variable «Recetario».
-5. «Obtener contenido de URL»:
+4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «principales» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» y con la opción «Seleccionar varios» activada. Guarda la elección en una variable «Elegidos».
+5. Crea una variable de texto vacía «Destinos». Después «Repetir con cada elemento» de «Elegidos» y dentro de la repetición:
+   a. «Obtener contenido de URL»: https://TU_DOMINIO/api/recetarios/nombres, método POST, cabeceras «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json, cuerpo JSON con un campo de tipo texto «en» = el elemento de la repetición.
+   b. «Obtener diccionario de» el resultado y «Obtener valor del diccionario» con la clave «hay_hijos».
+   c. «Si» «hay_hijos» es igual a «si»: «Obtener valor del diccionario» con la clave «lista», «Elegir de la lista» preguntando «¿Y en qué subrecetario?» con «Seleccionar varios» activado y «Añadir a la variable» «Destinos» lo elegido. «Si no»: «Añadir a la variable» «Destinos» el elemento de la repetición. Termina el «Si» y la repetición.
+6. «Obtener contenido de URL»:
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «url» = la variable «Enlace», «texto» = la variable «Texto» y «recetario» = la variable «Recetario» (si hay varios, enviados como texto con un nombre por línea).
-6. «Obtener diccionario de» el contenido de la URL.
-7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
-8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
+   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «url» = la variable «Enlace», «texto» = la variable «Texto» y «recetario» = la variable «Destinos» (varios nombres, uno por línea).
+7. «Obtener diccionario de» el contenido de la URL.
+8. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
+9. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
 
 No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 ```

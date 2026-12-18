@@ -463,6 +463,23 @@ def colocar_por_nombre(rid, nombres, email):
         if puestos: fijar_recetarios(rid, ids, email)
     return puestos, faltan
 
+def nombres_principales(email):
+    """Para el atajo, primer nivel: «Pendiente de clasificar» y los recetarios compartidos de primer nivel."""
+    return ["Pendiente de clasificar"] + [r["ruta"] for r in recetarios(email) if r["generico"] and not r["padre"]]
+
+def subrutas(email, en):
+    """Para el atajo, segundo nivel: (hay_hijos, lista). Si el recetario «en» (ruta o nombre) tiene subrecetarios, la lista es él mismo («guardar aquí») y todos sus descendientes con su ruta;
+    si no, solo él."""
+    en = (en or "").strip(); gen = [r for r in recetarios(email) if r["generico"]]
+    m = [g for g in gen if g["ruta"].lower() == en.lower()] or [g for g in gen if g["nombre"].lower() == en.lower()]
+    if len(m) != 1: return False, [en] if en else []
+    raiz = m[0]; resto = []
+    def baja(i):
+        for g in gen:
+            if g["padre"] == i: resto.append(g["ruta"]); baja(g["id"])
+    baja(raiz["id"])
+    return bool(resto), [raiz["ruta"]] + resto
+
 def total_recetas(email): return con().execute("SELECT COUNT(*) FROM recetas WHERE espacio=?", (espacio(email),)).fetchone()[0]
 
 def nombres_recetarios(email):
