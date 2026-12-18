@@ -44,7 +44,7 @@
 Pulsa **Buscar recetas populares** y la app busca por sí misma en **YouTube, Instagram y TikTok** las publicaciones de recetas con más visualizaciones (en Instagram, más «me gusta»):
 - **Hasta 30 propuestas** por búsqueda, repartidas entre las plataformas, con su popularidad («👁 1,5 M», «❤️ 1,1 mil»).
 - Condiciónala con **palabras** («navidad, tarta, -pescado»; con «-» se excluyen) y con el desplegable de **tipo de plato** (selección múltiple). Sin nada, usa la **época del año**.
-- La ⭐ te deja elegir **en qué recetario** guardarla; **desliza →** para reubicarla o **←** para descartarla. Con IA, la propuesta trae ingredientes y pasos; sin receta escrita se guarda como borrador con su enlace.
+- La ⭐ te deja elegir **en qué recetario** guardarla; **desliza →** para reubicarla o **←** para descartarla. **Solo propone publicaciones con la receta escrita** (ingredientes y pasos): la lee la IA o, sin IA, un lector que busca «Ingredientes» y «Preparación» en la descripción; las que no la traen se descartan. Mientras busca, una animación muestra la fase, cuántas ha leído y cuántas llevas.
 - **La lista solo cambia cuando pulsas Buscar**, y nunca repite una fuente ya vista o guardada.
 - Opcional: añade tus propios **canales de YouTube o blogs (RSS)** en *Ajustes*; se leen en cada búsqueda.
 
