@@ -81,8 +81,15 @@ function dom(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){ret
 function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function fotoHtml(src,em){return src?'<img class="bg" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer"><img class="fg" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer">':em}
 function emo(r){return PL[r.plato]||(r.tipo==="dulce"?"🧁":"🍽️")}
-async function api(m,u,b){var r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined,credentials:"same-origin"});
-  if(r.status===401){location.href="/login";throw new Error("sesión")}var d=await r.json();if(!d.ok)throw new Error(d.error||"error");return d}
+var espera=function(ms){return new Promise(function(r){setTimeout(r,ms)})},seq={};
+function deb(f,ms){var t;return function(){clearTimeout(t);t=setTimeout(f,ms||250)}}
+async function api(m,u,b){for(var n=0;;n++){var r,txt,d=null;
+  try{r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined,credentials:"same-origin"});txt=await r.text()}
+  catch(e){if(m==="GET"&&n<3){await espera(2500);continue}throw new Error("Sin conexión con el servidor. Inténtalo de nuevo en unos segundos.")}
+  if(r.status===401){location.href="/login";throw new Error("sesión")}
+  try{d=JSON.parse(txt)}catch(e){}
+  if(!d){if(m==="GET"&&n<3){await espera(2500);continue}throw new Error("El servidor se está reiniciando o no responde. Inténtalo de nuevo en unos segundos.")}
+  if(!d.ok)throw new Error(d.error||"error");return d}}
 function qs(o){return Object.keys(o).filter(function(k){return o[k]}).map(function(k){return k+"="+encodeURIComponent(o[k]===true?1:o[k])}).join("&")}
 function aviso(t){var x=document.createElement("div");x.className="toast";x.textContent=t;document.body.appendChild(x);setTimeout(function(){x.remove()},2600)}
 var EMBUDO='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 4h18l-7 8.5V20l-4-2v-5.5L3 4z" fill="currentColor"/></svg>';
@@ -121,12 +128,12 @@ function vistaRecetas(){var rc=E.modo==="uno"?rcPorId(E.rc):null,dism=(function(
   $("#cuerpo").innerHTML=(rc?'<div class="fila"><button class="btn s" id="atras" style="flex:none">← Recetarios</button><b style="flex:2">'+esc(nombreRc(rc))+'</b></div>':"")+busca("rq",E.f.q)+'<div class="fila"><button class="btn o" id="sorp">🎲 Sorpréndeme</button></div>'+(dism?"":'<div class="pista" id="hint">→ Desliza una receta para pasarla a otro recetario; ← para eliminarla. <b id="hx" style="float:right;padding-left:10px">✕</b></div>')+'<div id="lista"></div>';
   if($("#atras"))$("#atras").onclick=function(){modo("lista","")};
   if($("#hx"))$("#hx").onclick=function(){try{localStorage.setItem("hintSwipe","1")}catch(e){}$("#hint").remove()};
-  $("#rq").oninput=function(){E.f.q=$("#rq").value;lista()};selectorFiltros("rq",E.g,lista);
+  $("#rq").oninput=deb(function(){E.f.q=$("#rq").value;lista()});selectorFiltros("rq",E.g,lista);
   $("#sorp").onclick=async function(){var d=await api("GET","/api/aleatoria?"+qs({recetario:E.modo==="uno"?E.rc:"",tipo:E.g.tipo,plato:E.g.plato,categoria:E.g.cat,sin_horno:E.g.horno}));d.receta?abrir(d.receta.id):aviso("No hay recetas con esos filtros")};
   lista()}
 function tarjeta(r){var im=r.imagen&&r.imagen.charAt(0)==="/"?'<img src="'+esc(r.imagen)+'" alt="" loading="lazy">':emo(r);
   return '<div class="sw" data-id="'+r.id+'"><div class="fx mov">📂 Reubicar</div><div class="fx del">🗑 Eliminar</div><div class="card" data-id="'+r.id+'"><div class="mini '+esc(r.plato)+'">'+im+'</div><div class="cb"><h3>'+esc(r.titulo)+'</h3><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+(r.tipo?'<span class="tag">'+(r.tipo==="dulce"?"🍯 ":"🧂 ")+esc(r.tipo)+'</span>':"")+(r.plato?'<span class="tag">'+esc(r.plato)+'</span>':"")+(r.sin_horno?'<span class="tag">❄️ sin horno</span>':"")+'<br>'+esc(r.autor?"@"+r.autor+" · ":"")+esc(r.plataforma)+' · '+esc((r.creada||"").slice(0,10))+'</div></div></div></div>'}
-async function lista(){var d=await api("GET","/api/recetas?"+qs({q:E.f.q,recetario:E.modo==="uno"?E.rc:"",tipo:E.g.tipo,plato:E.g.plato,categoria:E.g.cat,sin_horno:E.g.horno}));E.items={};d.recetas.forEach(function(r){E.items[r.id]=r});
+async function lista(){var my=seq.l=(seq.l||0)+1;var d=await api("GET","/api/recetas?"+qs({q:E.f.q,recetario:E.modo==="uno"?E.rc:"",tipo:E.g.tipo,plato:E.g.plato,categoria:E.g.cat,sin_horno:E.g.horno}));if(my!==seq.l)return;E.items={};d.recetas.forEach(function(r){E.items[r.id]=r});
   $("#lista").innerHTML=d.recetas.length?d.recetas.map(tarjeta).join(""):'<div class="vacio"><b>🍳</b>'+(E.f.q||nFiltros(E.g)?'Ninguna receta con esa búsqueda.':'Aún no hay recetas aquí.')+'<br>Comparte una desde el móvil con el atajo, o usa 🔗 Guardar.</div>';
   document.querySelectorAll(".card[data-id]").forEach(deslizable)}
 async function refrescarCuentas(){var d=await api("GET","/api/recetarios");E.rcs=d.recetarios;var a=await api("GET","/api/recetas");E.all=a.recetas;pintarTiles()}
@@ -190,14 +197,14 @@ function editar(r){var h=$("#hoja");h.innerHTML='<button class="btn s" id="cer">
 /* ---------- Descubrir ---------- */
 async function vDescubrir(){cabecera("Descubrir");E.d={q:"",tipo:"",plato:"",cat:"",horno:0};
   $("#vista").innerHTML='<div class="pista">🔥 Recetas para descubrir. Toca una para ver el vídeo, los ingredientes y los pasos; con la ⭐ pasa a tu bandeja «Pendiente de clasificar».</div><button class="btn o w" id="act" style="margin-bottom:10px">🔄 Actualizar con mis fuentes</button>'+busca("dq","")+'<div id="dl"></div>';
-  $("#dq").oninput=function(){E.d.q=$("#dq").value;pintarDesc()};selectorFiltros("dq",E.d,pintarDesc);pintarDesc();
+  $("#dq").oninput=deb(function(){E.d.q=$("#dq").value;pintarDesc()});selectorFiltros("dq",E.d,pintarDesc);pintarDesc();
   $("#act").onclick=async function(){var b=this;b.disabled=true;b.textContent="⏳ Buscando recetas nuevas…";
     try{var d=await api("POST","/api/descubrir/actualizar",{});
       if(d.estado==="sin_fuentes"){aviso("Añade fuentes en Ajustes (📡)");b.disabled=false;b.textContent="🔄 Actualizar con mis fuentes";return}
       if(d.estado==="espera"){aviso("Espera unos "+d.minutos+" min para volver a actualizar")}
       for(var i=0;i<60;i++){await new Promise(function(r){setTimeout(r,3000)});var s=await api("GET","/api/descubrir/estado");if(!s.corre){aviso(s.nuevas?"🆕 "+s.nuevas+" recetas nuevas":"Sin novedades");break}}
       pintarDesc()}catch(e){aviso(e.message)}b.disabled=false;b.textContent="🔄 Actualizar con mis fuentes"}}
-async function pintarDesc(){var d=await api("GET","/api/descubrir?"+qs({q:E.d.q,tipo:E.d.tipo,plato:E.d.plato,categoria:E.d.cat,sin_horno:E.d.horno}));E.dl={};d.recetas.forEach(function(r){E.dl[r.did]=r});
+async function pintarDesc(){var my=seq.d=(seq.d||0)+1;var d=await api("GET","/api/descubrir?"+qs({q:E.d.q,tipo:E.d.tipo,plato:E.d.plato,categoria:E.d.cat,sin_horno:E.d.horno}));if(my!==seq.d)return;E.dl={};d.recetas.forEach(function(r){E.dl[r.did]=r});
   $("#dl").innerHTML=d.recetas.length?d.recetas.map(function(r){return '<div class="sw"><div class="card" data-d="'+r.did+'"><div class="mini '+esc(r.course)+'">'+(PL[r.course]||"🍽️")+'</div><div class="cb"><h3>'+esc(r.title)+'</h3><div class="mut"><span class="tag">'+(r.type==="dulce"?"🍯 ":"🧂 ")+esc(r.type)+'</span><span class="tag">'+esc(r.course)+'</span>'+(r.sinHorno?'<span class="tag">❄️ sin horno</span>':"")+'<br>@'+esc(r.author)+'</div></div><button class="estr" data-d="'+r.did+'" aria-label="Guardar en mi recetario">'+(r.estrella?"★":"☆")+'</button></div></div>'}).join(""):'<div class="vacio"><b>🔎</b>Nada con esos filtros.</div>';
   document.querySelectorAll("#dl .card").forEach(function(c){c.onclick=function(e){if(e.target.closest(".estr"))return;abrirDesc(c.dataset.d)}});
   document.querySelectorAll(".estr").forEach(function(b){b.onclick=async function(e){e.stopPropagation();var d=await api("POST","/api/descubrir/"+b.dataset.d+"/estrella");b.textContent=d.estrella?"★":"☆";aviso(d.estrella?"⭐ Guardada en Pendiente de clasificar":"Quitada")}})}
