@@ -62,9 +62,12 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/recetarios/nombres": return self._json({"ok": True, "lista": A.nombres_recetarios(e)})
             if ruta in ("/", "/index.html"):
                 return self._resp(200, leer("index.html").replace(b"<!--USUARIO-->", ("<script>window.APP_USER=" + json.dumps({"email": e, "invitar": True}).replace("</", "<\\/") + "</script>").encode(), 1), "text/html; charset=utf-8")
-            if ruta == "/api/recetarios": return self._json({"ok": True, "recetarios": A.recetarios(e), "propio": A.recetario_propio(e)})
+            if ruta == "/api/recetarios": return self._json({"ok": True, "recetarios": A.recetarios(e), "propio": A.recetario_propio(e), "total_recetas": A.total_recetas(e)})
             filtros = dict(tipo=q.get("tipo", ""), plato=q.get("plato", ""), sin_horno=q.get("sin_horno") == "1", categoria=q.get("categoria", ""))
-            if ruta == "/api/recetas": return self._json({"ok": True, "recetas": A.listar(e, q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), **filtros)})
+            if ruta == "/api/recetas":
+                lim = max(1, min(int(q.get("limite") or 300), 300))
+                return self._json({"ok": True, "total": A.contar(e, q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), **filtros),
+                                   "recetas": A.listar(e, q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), limite=lim, desde=int(q.get("desde") or 0), **filtros)})
             if ruta == "/api/aleatoria":
                 r = A.aleatoria(e, recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"], e) if r else None})
             if ruta.startswith("/api/receta/"):
@@ -122,7 +125,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if ruta == "/api/ping": return self._json({"ok": True, "usuario": e})
             if ruta == "/api/importar":
-                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e, str(d.get("recetario") or ""))
+                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e, d.get("recetario") or "")
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
             if ruta == "/api/migrar":
                 it = self._cuerpo(maximo=3_000_000).get("recetas")

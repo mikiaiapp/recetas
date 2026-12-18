@@ -215,9 +215,9 @@ def borrar(rid, email):
         if not obtener(rid, email): return
         c = con(); c.execute("DELETE FROM recetario_receta WHERE receta_id=?", (rid,)); c.execute("DELETE FROM recetas WHERE id=?", (rid,))
 
-def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", limite=300, categoria=""):
-    sql, a = "SELECT DISTINCT r.* FROM recetas r", []
-    if recetario: sql += " JOIN recetario_receta x ON x.receta_id=r.id AND x.recetario_id=?"; a.append(int(recetario))
+def _filtro(email, q, recetario, tipo, plato, sin_horno, estado, categoria):
+    base, a = " FROM recetas r", []
+    if recetario: base += " JOIN recetario_receta x ON x.receta_id=r.id AND x.recetario_id=?"; a.append(int(recetario))
     cond = ["r.espacio=?"]; a.append(espacio(email))
     if q:
         for t in q.lower().split():
@@ -227,12 +227,18 @@ def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, esta
     if categoria: cond.append("r.categoria=?"); a.append(categoria)
     if sin_horno: cond.append("r.sin_horno=1")
     if estado: cond.append("r.estado=?"); a.append(estado)
-    sql += " WHERE " + " AND ".join(cond)
-    sql += " ORDER BY r.id DESC LIMIT ?"; a.append(limite)
+    return base + " WHERE " + " AND ".join(cond), a
+
+def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", limite=300, categoria="", desde=0):
+    base, a = _filtro(email, q, recetario, tipo, plato, sin_horno, estado, categoria)
     out = []
-    for r in con().execute(sql, a):
+    for r in con().execute("SELECT DISTINCT r.*" + base + " ORDER BY r.id DESC LIMIT ? OFFSET ?", a + [limite, int(desde)]):
         d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); out.append(d)
     return out
+
+def contar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", categoria=""):
+    base, a = _filtro(email, q, recetario, tipo, plato, sin_horno, estado, categoria)
+    return con().execute("SELECT COUNT(DISTINCT r.id)" + base, a).fetchone()[0]
 
 def aleatoria(email, **f):
     l = listar(email, limite=2000, **f); return random.choice(l) if l else None
@@ -411,15 +417,21 @@ def guardar_descubrir(did, email, recetario_id):
             fijar_recetarios(rid, actuales + [int(recetario_id)], email)
         return rid
 
-def colocar_por_nombre(rid, nombre, email):
-    """Asocia la receta al recetario genérico con ese nombre (sin distinguir mayúsculas). Devuelve el nombre si existe, o ''."""
-    nombre = (nombre or "").strip()
-    if not nombre: return ""
+def colocar_por_nombre(rid, nombres, email):
+    """Asocia la receta a los recetarios genéricos con esos nombres (uno o varios; sin distinguir mayúsculas). Devuelve (puestos, no_encontrados)."""
+    if isinstance(nombres, str): nombres = nombres.split("\n")
+    nombres = [str(n).strip() for n in (nombres or []) if str(n).strip() and str(n).strip().lower() != "pendiente de clasificar"]
+    puestos, faltan = [], []
     with CERROJO:
-        f = con().execute("SELECT id, nombre FROM recetarios WHERE espacio=? AND propietario IS NULL AND lower(nombre)=lower(?)", (espacio(email), nombre)).fetchone()
-        if not f: return ""
-        actuales = [x for x in obtener(rid, email)["recetarios"] if con().execute("SELECT 1 FROM recetarios WHERE id=? AND propietario IS NULL", (x,)).fetchone()]
-        fijar_recetarios(rid, actuales + [f["id"]], email); return f["nombre"]
+        esp = espacio(email); ids = [x for x in obtener(rid, email)["recetarios"] if con().execute("SELECT 1 FROM recetarios WHERE id=? AND propietario IS NULL", (x,)).fetchone()]
+        for n in nombres:
+            f = con().execute("SELECT id, nombre FROM recetarios WHERE espacio=? AND propietario IS NULL AND lower(nombre)=lower(?)", (esp, n)).fetchone()
+            if f: ids.append(f["id"]); puestos.append(f["nombre"])
+            else: faltan.append(n)
+        if puestos: fijar_recetarios(rid, ids, email)
+    return puestos, faltan
+
+def total_recetas(email): return con().execute("SELECT COUNT(*) FROM recetas WHERE espacio=?", (espacio(email),)).fetchone()[0]
 
 def nombres_recetarios(email):
     """Para el atajo: «Pendiente de clasificar» y los recetarios genéricos, en orden."""

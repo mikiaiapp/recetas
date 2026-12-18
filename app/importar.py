@@ -235,11 +235,11 @@ def ia(texto, url):
         print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
 
 def importar(url, texto, email, recetario=""):
-    """Como _importar, y si se indica el nombre de un recetario existente, deja la receta en él (en vez de en «Pendiente de clasificar»)."""
+    """Como _importar, y si se indica uno o varios nombres de recetario (lista o texto con un nombre por línea), deja la receta en ellos en vez de en «Pendiente de clasificar»."""
     r, nueva, msg = _importar(url, texto, email)
-    puesto = A.colocar_por_nombre(r["id"], recetario, email) if recetario and recetario.strip().lower() != "pendiente de clasificar" else ""
-    if puesto: msg = msg.rstrip(".") + ". En «%s»." % puesto
-    elif recetario and recetario.strip().lower() != "pendiente de clasificar": msg += " (No encuentro el recetario «%s»; queda en Pendiente de clasificar.)" % recetario.strip()[:40]
+    puestos, faltan = A.colocar_por_nombre(r["id"], recetario, email)
+    if puestos: msg = msg.rstrip(".") + ". En " + ", ".join("«%s»" % p for p in puestos) + "."
+    if faltan: msg += " (No encuentro: %s; " % ", ".join("«%s»" % f[:40] for f in faltan) + ("el resto sí." if puestos else "queda en Pendiente de clasificar.") + ")"
     return A.obtener(r["id"], email) or r, nueva, msg
 
 def _importar(url, texto, email):
