@@ -271,9 +271,6 @@ def _importar(url, texto, email):
     ok = bool(nuevo.get("ingredientes") and nuevo.get("pasos"))
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
-    if creada:
-        try: resolver_embed(r["id"]); localizar_imagen(r["id"]); r = A.obtener(r["id"], email)
-        except Exception: pass
     return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
 
 

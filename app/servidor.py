@@ -138,7 +138,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.split("/")[3])
                 if not A.obtener(rid, e): return self._err("no existe", 404)
                 I.localizar_imagen(rid); return self._json({"ok": True, "imagen": (A.obtener(rid, e) or {}).get("imagen", "")})
-            if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico(self._cuerpo().get("nombre"), e)})
+            if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico((b := self._cuerpo()).get("nombre"), e, b.get("padre"))})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/descartar"):
                 A.descartar(int(ruta.split("/")[3]), e); return self._json({"ok": True})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/guardar"):
@@ -154,7 +154,7 @@ class H(BaseHTTPRequestHandler):
                 if not U.correo_valido(c): return self._err("correo no válido")
                 U.invitar(c, e); return self._json({"ok": True})
         except (ValueError, IndexError) as x: return self._err(str(x)[:200])
-        except Exception as x: print("[recetas] error", type(x).__name__, str(x)[:120], flush=True); return self._err("error interno", 500)
+        except Exception as x: print("[recetas] error en", ruta, type(x).__name__, str(x)[:160], flush=True); return self._err("error interno (%s)" % type(x).__name__, 500)
         self._err("no encontrado", 404)
 
 def _fotos():

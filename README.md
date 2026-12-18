@@ -26,6 +26,7 @@
 | 📲 **Comparte y olvídate** | Pulsa *Compartir* en cualquier red social o web y elige **Guardar receta**. La app lee el vídeo o la página y monta la ficha. |
 | 🤖 **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace: nunca inventa. |
 | 🗂️ **Navegación simple** | Por defecto ves todas tus recetas. Toca **Recetarios** para verlos como lista y entra en uno para ver sus recetas. Las recetas se etiquetan solas (dulce/salado, plato) con IA y entonces aparecen los filtros. |
+| 🗂️ **Recetarios dentro de recetarios** | Un recetario puede contener otros (hasta 3 niveles): «Marta» con «Dulce» y «Salado» dentro. Al entrar ves sus subrecetarios y sus recetas; en el atajo y en los selectores aparecen como rutas («Marta › Dulce»). |
 | 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para pasarla a un recetario, **← desliza** para eliminarla (igual en *Descubrir*: guardar en un recetario o descartar). Clasificar 20 recetas lleva un minuto. |
 | 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el vídeo original (Instagram, TikTok, YouTube, Vimeo, Facebook) se ve **al final de la receta, sin salir de la app**. |
 | 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
@@ -87,7 +88,7 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
 1. «Obtener texto de» la Entrada del atajo. Guárdalo en una variable «Texto».
 2. «Obtener URL de» la variable «Texto» y quédate solo con la primera. Guárdala en una variable «Enlace».
 3. «Obtener contenido de URL» (método GET): https://TU_DOMINIO/api/recetarios/nombres con la cabecera «Authorization» = Bearer TU_CLAVE.
-4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «lista» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» y con la opción «Seleccionar varios» activada (se puede elegir más de uno). Guarda la elección en una variable «Recetario».
+4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «lista» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» (las opciones pueden ser rutas como «Marta › Dulce») y con la opción «Seleccionar varios» activada (se puede elegir más de uno). Guarda la elección en una variable «Recetario».
 5. «Obtener contenido de URL»:
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST

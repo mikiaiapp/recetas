@@ -34,8 +34,9 @@ def con():
         for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
-        try: _C.execute("ALTER TABLE descubrir ADD COLUMN espacio INTEGER")
-        except sqlite3.OperationalError: pass
+        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
+            try: _C.execute("ALTER TABLE %s ADD COLUMN %s" % (tabla, col))
+            except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
         limpiar_migradas()
@@ -93,19 +94,49 @@ def recetario_propio(email):
     esp = espacio(email); return con().execute("SELECT id FROM recetarios WHERE espacio=? AND propietario=?", (esp, email)).fetchone()["id"]
 
 def recetarios(email):
+    """Bandejas (la propia primero) y recetarios genéricos en árbol (un recetario puede contener otros): cada uno con su ruta («Marta › Dulce»), nivel, padre,
+    total de recetas propias y total contando los subrecetarios (sin repetir)."""
     esp = espacio(email); c = con()
-    out = []
-    for r in c.execute("SELECT * FROM recetarios WHERE espacio=? ORDER BY (propietario=?) DESC, (propietario IS NOT NULL), nombre", (esp, email)):
-        d = dict(r, mio=(r["propietario"] == email), generico=r["propietario"] is None, bandeja=r["propietario"] is not None,
-                 total=c.execute("SELECT COUNT(*) FROM recetario_receta WHERE recetario_id=?", (r["id"],)).fetchone()[0])
-        if d["bandeja"] and not d["mio"]: d["nombre"] = "Pendiente de clasificar de " + r["propietario"].split("@")[0].capitalize()
-        out.append(d)
+    filas = {r["id"]: dict(r) for r in c.execute("SELECT * FROM recetarios WHERE espacio=?", (esp,))}
+    hijos = {}
+    for f in filas.values(): hijos.setdefault(f.get("padre"), []).append(f["id"])
+    def sub(i): return [i] + [x for h in hijos.get(i, []) for x in sub(h)]
+    def ruta(f):
+        p, partes, n = f["nombre"], [], 0
+        partes.append(p); q = f.get("padre")
+        while q in filas and n < 6: partes.append(filas[q]["nombre"]); q = filas[q].get("padre"); n += 1
+        return " › ".join(reversed(partes))
+    def nivel(f):
+        n, q = 0, f.get("padre")
+        while q in filas and n < 6: n += 1; q = filas[q].get("padre")
+        return n
+    def total(ids): return c.execute("SELECT COUNT(DISTINCT receta_id) FROM recetario_receta WHERE recetario_id IN (%s)" % ",".join(str(int(x)) for x in ids), ()).fetchone()[0]
+    def ficha(f):
+        d = dict(f, mio=(f["propietario"] == email), generico=f["propietario"] is None, bandeja=f["propietario"] is not None, ruta=ruta(f), nivel=nivel(f),
+                 hijos=len(hijos.get(f["id"], [])), total=total([f["id"]]), total_todo=total(sub(f["id"])))
+        if d["bandeja"] and not d["mio"]: d["nombre"] = d["ruta"] = "Pendiente de clasificar de " + f["propietario"].split("@")[0].capitalize()
+        return d
+    out = [ficha(f) for f in sorted((f for f in filas.values() if f["propietario"] is not None), key=lambda f: (f["propietario"] != email, f["nombre"]))]
+    def arbol(padre):
+        for i in sorted(hijos.get(padre, []), key=lambda i: filas[i]["nombre"].lower()):
+            if filas[i]["propietario"] is None: out.append(ficha(filas[i])); arbol(i)
+    arbol(None)
     return out
 
-def crear_generico(nombre, email):
+def crear_generico(nombre, email, padre=None):
+    """Crea un recetario compartido; con «padre» (otro recetario compartido del espacio, hasta 3 niveles) queda dentro de él."""
     nombre = (nombre or "").strip()[:60]
     if not nombre: raise ValueError("nombre vacío")
-    with CERROJO: return con().execute("INSERT INTO recetarios(espacio, nombre, propietario) VALUES(?,?,NULL)", (espacio(email), nombre)).lastrowid
+    with CERROJO:
+        esp = espacio(email); c = con()
+        if padre:
+            p = c.execute("SELECT id, padre FROM recetarios WHERE id=? AND espacio=? AND propietario IS NULL", (int(padre), esp)).fetchone()
+            if not p: raise ValueError("el recetario de destino no existe")
+            n, q = 1, p["padre"]
+            while q: n += 1; q = (c.execute("SELECT padre FROM recetarios WHERE id=?", (q,)).fetchone() or {"padre": None})["padre"]
+            if n >= 3: raise ValueError("como máximo 3 niveles de recetarios")
+        if c.execute("SELECT 1 FROM recetarios WHERE espacio=? AND propietario IS NULL AND padre IS ? AND lower(nombre)=lower(?)", (esp, int(padre) if padre else None, nombre)).fetchone(): raise ValueError("ya existe un recetario con ese nombre aquí")
+        return c.execute("INSERT INTO recetarios(espacio, nombre, propietario, padre) VALUES(?,?,NULL,?)", (esp, nombre, int(padre) if padre else None)).lastrowid
 
 def _limpiar(receta_id):
     """Una receta solo se queda en una bandeja («Pendiente de clasificar») si no está en ningún recetario genérico."""
@@ -418,15 +449,16 @@ def guardar_descubrir(did, email, recetario_id):
         return rid
 
 def colocar_por_nombre(rid, nombres, email):
-    """Asocia la receta a los recetarios genéricos con esos nombres (uno o varios; sin distinguir mayúsculas). Devuelve (puestos, no_encontrados)."""
+    """Asocia la receta a los recetarios genéricos con esos nombres o rutas («Marta › Dulce»); uno o varios; sin distinguir mayúsculas. Devuelve (puestos, no_encontrados)."""
     if isinstance(nombres, str): nombres = nombres.split("\n")
     nombres = [str(n).strip() for n in (nombres or []) if str(n).strip() and str(n).strip().lower() != "pendiente de clasificar"]
     puestos, faltan = [], []
     with CERROJO:
-        esp = espacio(email); ids = [x for x in obtener(rid, email)["recetarios"] if con().execute("SELECT 1 FROM recetarios WHERE id=? AND propietario IS NULL", (x,)).fetchone()]
+        gen = [r for r in recetarios(email) if r["generico"]]
+        ids = [x for x in obtener(rid, email)["recetarios"] if any(g["id"] == x for g in gen)]
         for n in nombres:
-            f = con().execute("SELECT id, nombre FROM recetarios WHERE espacio=? AND propietario IS NULL AND lower(nombre)=lower(?)", (esp, n)).fetchone()
-            if f: ids.append(f["id"]); puestos.append(f["nombre"])
+            m = [g for g in gen if g["ruta"].lower() == n.lower()] or [g for g in gen if g["nombre"].lower() == n.lower()]
+            if len(m) == 1: ids.append(m[0]["id"]); puestos.append(m[0]["ruta"])
             else: faltan.append(n)
         if puestos: fijar_recetarios(rid, ids, email)
     return puestos, faltan
@@ -435,4 +467,4 @@ def total_recetas(email): return con().execute("SELECT COUNT(*) FROM recetas WHE
 
 def nombres_recetarios(email):
     """Para el atajo: «Pendiente de clasificar» y los recetarios genéricos, en orden."""
-    return ["Pendiente de clasificar"] + [r["nombre"] for r in con().execute("SELECT nombre FROM recetarios WHERE espacio=? AND propietario IS NULL ORDER BY nombre", (espacio(email),))]
+    return ["Pendiente de clasificar"] + [r["ruta"] for r in recetarios(email) if r["generico"]]
