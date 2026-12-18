@@ -167,10 +167,11 @@ function deslizable(c,fn){var x0,y0,dx=0,modo=0,pid=null,id=c.dataset.id||c.data
 async function eliminar(id,sw){var r=E.items&&E.items[id];if(!confirm("¿Eliminar «"+(r?r.titulo:"esta receta")+"» del todo? Desaparece de todos los recetarios."))return false;
   try{await api("DELETE","/api/receta/"+id);if(sw)sw.remove();aviso("🗑 Receta eliminada");try{localStorage.setItem("hintSwipe","1")}catch(_){}recargar();return true}catch(e){aviso(e.message);return false}}
 async function vRecetarioCuentas(){await refrescarCuentas()}
-function elegirRecetario(titulo,excluir){return new Promise(function(res){var g=E.rcs.filter(function(x){return x.generico&&String(x.id)!==String(excluir)}),s=document.createElement("div");s.className="sheet";
-  s.innerHTML='<div><h3 style="margin:0 0 10px">'+esc(titulo)+'</h3>'+g.map(function(x){return '<button class="op" data-i="'+x.id+'" style="padding-left:'+(1+x.nivel*1.3)+'rem">'+(x.nivel?"↳ ":"📚 ")+esc(x.nivel?x.nombre:x.nombre)+' <span class="mut">('+x.total+')'+(x.nivel?" · "+esc(x.ruta):"")+'</span></button>'}).join("")+'<button class="op" data-i="nuevo">➕ Nuevo recetario…</button><button class="btn s w" data-i="">Cancelar</button></div>';
+function elegirRecetario(titulo,excluir,conBandeja){return new Promise(function(res){var g=E.rcs.filter(function(x){return x.generico&&String(x.id)!==String(excluir)}),s=document.createElement("div");s.className="sheet";
+  s.innerHTML='<div><h3 style="margin:0 0 10px">'+esc(titulo)+'</h3>'+(conBandeja?'<button class="op" data-i="bandeja">📥 Pendiente de clasificar <span class="mut">(decidir después)</span></button>':"")+g.map(function(x){return '<button class="op" data-i="'+x.id+'" style="padding-left:'+(1+x.nivel*1.3)+'rem">'+(x.nivel?"↳ ":"📚 ")+esc(x.nivel?x.nombre:x.nombre)+' <span class="mut">('+x.total+')'+(x.nivel?" · "+esc(x.ruta):"")+'</span></button>'}).join("")+'<button class="op" data-i="nuevo">➕ Nuevo recetario…</button><button class="btn s w" data-i="">Cancelar</button></div>';
   document.body.appendChild(s);s.onclick=async function(e){var b=e.target.closest("[data-i]");if(!b&&e.target!==s)return;var i=b?b.dataset.i:"";s.remove();
     if(i==="nuevo"){var n=prompt("Nombre del nuevo recetario:");if(!n)return res(null);try{var d=await api("POST","/api/recetarios",{nombre:n});await vRecetarioCuentas();return res({id:d.id,nombre:n})}catch(x){aviso(x.message);return res(null)}}
+    if(i==="bandeja")return res({id:0,nombre:"Pendiente de clasificar"});
     res(i?E.rcs.filter(function(x){return String(x.id)===i})[0]:null)}})}
 async function reubicar(id,sw){var r=E.items&&E.items[id];if(!r){var d=await api("GET","/api/receta/"+id);r=d.receta}
   var dest=await elegirRecetario("¿A qué recetario la mueves?",E.modo==="uno"?E.rc:0);if(!dest)return;
@@ -210,18 +211,24 @@ function editar(r){var h=$("#hoja");h.innerHTML='<button class="btn s" id="cer">
 
 /* ---------- Descubrir ---------- */
 async function vDescubrir(){cabecera("Descubrir");E.d={q:"",tipo:"",plato:"",cat:"",horno:0};
-  $("#vista").innerHTML='<div class="pista">🔥 Recetas para descubrir. Toca una para ver el vídeo, los ingredientes y los pasos; con la ⭐ pasa a tu bandeja «Pendiente de clasificar». <b>Desliza →</b> para guardarla en un recetario o <b>← desliza</b> para descartarla.</div><button class="btn o w" id="act" style="margin-bottom:10px">🔄 Actualizar con mis fuentes</button>'+busca("dq","")+'<div id="dl"></div>';
+  $("#vista").innerHTML='<div class="pista">🔥 Recetas para descubrir. Toca una para ver el vídeo, los ingredientes y los pasos; con la ⭐ eliges en qué recetario la guardas. La lista solo cambia cuando pulsas «Actualizar». <b>Desliza →</b> para guardarla en un recetario o <b>← desliza</b> para descartarla.</div><div class="busca" style="margin-bottom:8px"><span>🏷️</span><input type="text" id="pal" placeholder="Palabras para filtrar la búsqueda: navidad, tarta, -pescado" autocapitalize="none"></div><button class="btn o w" id="act" style="margin-bottom:10px">🔄 Actualizar con mis fuentes</button>'+busca("dq","")+'<div id="dl"></div>';
   $("#dq").oninput=deb(function(){E.d.q=$("#dq").value;pintarDesc()});selectorFiltros("dq",E.d,pintarDesc);pintarDesc();
-  $("#act").onclick=async function(){var b=this;b.disabled=true;b.textContent="⏳ Buscando recetas nuevas…";
-    try{var d=await api("POST","/api/descubrir/actualizar",{});
+  try{$("#pal").value=localStorage.getItem("palDesc")||""}catch(_){}
+  $("#act").onclick=async function(){var b=this,pal=$("#pal").value.trim();try{localStorage.setItem("palDesc",pal)}catch(_){}b.disabled=true;b.textContent="⏳ Buscando recetas nuevas…";
+    try{var d=await api("POST","/api/descubrir/actualizar",{palabras:pal});
       if(d.estado==="sin_fuentes"){aviso("Añade fuentes en Ajustes (📡)");b.disabled=false;b.textContent="🔄 Actualizar con mis fuentes";return}
       if(d.estado==="espera"){aviso("Espera unos "+d.minutos+" min para volver a actualizar")}
-      for(var i=0;i<60;i++){await new Promise(function(r){setTimeout(r,3000)});var s=await api("GET","/api/descubrir/estado");if(!s.corre){aviso(s.nuevas?"🆕 "+s.nuevas+" recetas nuevas":"Sin novedades");break}}
+      for(var i=0;i<60;i++){await new Promise(function(r){setTimeout(r,3000)});var s=await api("GET","/api/descubrir/estado");if(!s.corre){aviso(s.nuevas?"🆕 "+s.nuevas+(s.nuevas===1?" receta nueva":" recetas nuevas"):(pal&&!s.coinciden?"Nada nuevo coincide con «"+pal+"» en tus fuentes":(s.coinciden?s.coinciden+" coinciden, pero ninguna trae ingredientes y pasos":"Sin novedades")));break}}
       pintarDesc()}catch(e){aviso(e.message)}b.disabled=false;b.textContent="🔄 Actualizar con mis fuentes"}}
 async function pintarDesc(){var my=seq.d=(seq.d||0)+1;var d=await api("GET","/api/descubrir?"+qs({q:E.d.q,tipo:E.d.tipo,plato:E.d.plato,categoria:E.d.cat,sin_horno:E.d.horno}));if(my!==seq.d)return;E.dl={};d.recetas.forEach(function(r){E.dl[r.did]=r});
   $("#dl").innerHTML=d.recetas.length?d.recetas.map(function(r){return '<div class="sw"><div class="fx mov">📂 Reubicar</div><div class="fx del">🗑 Descartar</div><div class="card" data-d="'+r.did+'"><div class="mini '+esc(r.course)+'">'+(PL[r.course]||"🍽️")+'</div><div class="cb"><h3>'+esc(r.title)+'</h3><div class="mut"><span class="tag">'+(r.type==="dulce"?"🍯 ":"🧂 ")+esc(r.type)+'</span><span class="tag">'+esc(r.course)+'</span>'+(r.sinHorno?'<span class="tag">❄️ sin horno</span>':"")+'<br>@'+esc(r.author)+'</div></div><button class="estr" data-d="'+r.did+'" aria-label="Guardar en mi recetario">'+(r.estrella?"★":"☆")+'</button></div></div>'}).join(""):'<div class="vacio"><b>🔎</b>Nada con esos filtros.</div>';
   document.querySelectorAll("#dl .card").forEach(function(c){deslizable(c,{abrir:abrirDesc,mover:moverDesc,borrar:descartarDesc})});
-  document.querySelectorAll(".estr").forEach(function(b){b.onclick=async function(e){e.stopPropagation();var d=await api("POST","/api/descubrir/"+b.dataset.d+"/estrella");b.textContent=d.estrella?"★":"☆";aviso(d.estrella?"⭐ Guardada en Pendiente de clasificar":"Quitada")}})}
+  document.querySelectorAll(".estr").forEach(function(b){b.onclick=async function(e){e.stopPropagation();var did=b.dataset.d,r=E.dl[did];
+    try{if(r&&r.estrella){await api("POST","/api/descubrir/"+did+"/estrella");r.estrella=false;b.textContent="☆";aviso("Quitada");return}
+      var dest=await guardarEn(did);if(dest){if(r)r.estrella=true;b.textContent="★";aviso("⭐ Guardada en "+dest.nombre)}}catch(x){aviso(x.message)}}})}
+async function guardarEn(did){if(!E.rcs.length){var q=await api("GET","/api/recetarios");E.rcs=q.recetarios}
+  var dest=await elegirRecetario("¿En qué recetario la guardas?",0,true);if(!dest)return null;
+  await api("POST","/api/descubrir/"+did+"/guardar",{recetario:dest.id||null});return dest}
 async function moverDesc(did,sw){if(!E.rcs.length){var q=await api("GET","/api/recetarios");E.rcs=q.recetarios}
   var dest=await elegirRecetario("¿En qué recetario la guardas?",0);if(!dest)return;
   try{await api("POST","/api/descubrir/"+did+"/guardar",{recetario:dest.id});if(sw)sw.remove();aviso("📂 Guardada en "+dest.nombre)}catch(e){aviso(e.message)}}
@@ -234,7 +241,8 @@ function abrirDesc(did){var r=E.dl[did],h=$("#hoja"),orig=r.url||("https://www.i
    ((r.ing||[]).length?'<h3>🧺 Ingredientes</h3><ul>'+r.ing.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ul>':"")+((r.steps||[]).length?'<h3>👩‍🍳 Pasos</h3><ol>'+r.steps.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ol>':"")+(r.note?'<h3>📝 Nota</h3><p>'+esc(r.note)+'</p>':"")+
    '<div class="caja p"><div class="cajah"><span>📱 Original</span><a href="'+esc(orig)+'" target="_blank" rel="noopener">Abrir ↗</a></div>'+(em?'<div class="post"><iframe src="'+esc(em)+'" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media;picture-in-picture"></iframe></div>':"")+'</div>';
   $("#cer").onclick=function(){h.hidden=true;pintarDesc()};
-  $("#est").onclick=async function(){var d=await api("POST","/api/descubrir/"+did+"/estrella");r.estrella=d.estrella;this.textContent=d.estrella?"★ Guardada":"☆ Guardar";aviso(d.estrella?"⭐ Guardada en Pendiente de clasificar":"Quitada")}}
+  $("#est").onclick=async function(){var b=this;try{if(r.estrella){await api("POST","/api/descubrir/"+did+"/estrella");r.estrella=false;b.textContent="☆ Guardar";aviso("Quitada");return}
+    var dest=await guardarEn(did);if(dest){r.estrella=true;b.textContent="★ Guardada";aviso("⭐ Guardada en "+dest.nombre)}}catch(x){aviso(x.message)}}}
 
 /* ---------- Guardar y Ajustes ---------- */
 function vAnadir(){cabecera("Guardar receta");

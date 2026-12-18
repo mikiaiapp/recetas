@@ -349,25 +349,41 @@ def _receta_de_entrada(e):
             "sinHorno": bool(datos.get("sin_horno")), "time": datos.get("tiempo") or "", "why": "", "ing": datos["ingredientes"][:60], "steps": datos["pasos"][:60], "note": ""}
 
 ACT = {}      # espacio -> estado de la última actualización
-def actualizar(email):
-    """Lee las fuentes del espacio y añade a Descubrir las recetas nuevas con ingredientes y pasos. Una a la vez por espacio, con 10 minutos de espera entre una y otra."""
-    esp = A.espacio(email); est = ACT.get(esp, {})
+def _terminos(palabras):
+    """Palabras de filtro: separadas por comas (o por espacios si no hay comas); las que empiezan por «-» se excluyen. Sin tildes ni mayúsculas."""
+    palabras = palabras or ""
+    trozos = re.split(r"[,;\n]+", palabras) if re.search(r"[,;\n]", palabras) else re.split(r"\s+", palabras)
+    inc, exc = [], []
+    for x in trozos:
+        x = x.strip()
+        if x: (exc if x.startswith("-") else inc).append(A._n(x.lstrip("-").strip()))
+    return [k for k in inc if k], [k for k in exc if k]
+def _coincide(texto, inc, exc):
+    n = A._n(texto)
+    return (not inc or any(k in n for k in inc)) and not any(k in n for k in exc)
+
+def actualizar(email, palabras=""):
+    """Lee las fuentes del espacio y añade a Descubrir las recetas nuevas con ingredientes y pasos, que contengan alguna de las palabras (si se indican) y ninguna de las excluidas.
+    Solo se ejecuta cuando el usuario lo pide. Una a la vez por espacio, con 1 minuto de espera entre una y otra."""
+    esp = A.espacio(email); est = ACT.get(esp, {}); inc, exc = _terminos(palabras)
     if est.get("corre"): return {"estado": "en_curso"}
-    if time.time() - est.get("fin", 0) < 600 and est.get("fin"): return {"estado": "espera", "minutos": int((600 - (time.time() - est["fin"])) / 60) + 1}
+    if est.get("fin") and time.time() - est["fin"] < 60: return {"estado": "espera", "minutos": 1}
     if not A.fuentes(email): return {"estado": "sin_fuentes"}
-    ACT[esp] = {"corre": True, "nuevas": 0}
+    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0}
     def trabajo():
-        n = 0
+        n = rev = coin = 0
         try:
             for f in A.fuentes(email):
-                for e in leer_feed(_get(f["feed"]))[1][:8]:
+                for e in leer_feed(_get(f["feed"]))[1][:(30 if (inc or exc) else 8)]:
                     if n >= 10: break
                     if A.vista(esp, e["url"]): continue
-                    A.marcar_vista(esp, e["url"])
+                    rev += 1
+                    if (inc or exc) and not _coincide(e["titulo"] + " " + re.sub(r"<[^>]+>", " ", html.unescape(e["desc"])), inc, exc): continue     # no coincide: no se marca como vista, otra búsqueda puede querer esa entrada
+                    coin += 1; A.marcar_vista(esp, e["url"])
                     if A.repetida(esp, e["url"], e["autor"], e["titulo"]): continue          # misma fuente (autor + plato) ya vista o guardada
                     d = _receta_de_entrada(e)
                     if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1
         except Exception as x: print("[recetas] actualizar:", type(x).__name__, flush=True)
-        ACT[esp] = {"corre": False, "nuevas": n, "fin": time.time()}
+        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
 def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})

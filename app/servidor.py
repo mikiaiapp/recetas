@@ -150,7 +150,7 @@ class H(BaseHTTPRequestHandler):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
             if ruta == "/api/fuentes":
                 url = (self._cuerpo().get("url") or "").strip(); feed, nombre = I.resolver_fuente(url); A.fuente_alta(e, url, feed, nombre); return self._json({"ok": True, "nombre": nombre})
-            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e)})
+            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e, str(self._cuerpo().get("palabras") or "")[:200])})
             if ruta == "/api/atajo": return self._json({"ok": True, "token": A.token_nuevo(e, self._cuerpo().get("nombre")), "url": U.URL})
             if ruta == "/api/invitar":
                 c = (self._cuerpo().get("email") or "").strip().lower()
