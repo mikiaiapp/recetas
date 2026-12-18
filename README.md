@@ -19,21 +19,39 @@
 
 ---
 
-## ✨ Por qué te va a gustar
+## ✨ Qué hace
 
+### 📲 Guardar sin esfuerzo
 | | |
 |---|---|
-| 📲 **Comparte y olvídate** | Pulsa *Compartir* en cualquier red social o web y elige **Guardar receta**. La app lee el vídeo o la página y monta la ficha. |
-| 🤖 **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace: nunca inventa. |
-| 🗂️ **Navegación simple** | Por defecto ves todas tus recetas. Toca **Recetarios** para verlos como lista y entra en uno para ver sus recetas. Las recetas se etiquetan solas (dulce/salado, plato) con IA y entonces aparecen los filtros. |
-| 🗂️ **Recetarios dentro de recetarios** | Cada uno crea los recetarios que quiera y puede meter otros dentro (hasta 3 niveles), por ejemplo «Cenas» con «Rápidas» y «De fiesta». Al entrar ves sus subrecetarios y sus recetas, y puedes renombrarlos o eliminarlos (las recetas no se borran). En el atajo y en los selectores aparecen como rutas («Cenas › Rápidas»). |
-| 📥 **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para pasarla a un recetario, **← desliza** para eliminarla (igual en *Descubrir*: guardar en un recetario o descartar). Clasificar 20 recetas lleva un minuto. |
-| 🌍 **Siempre en castellano y en medidas españolas** | Si una receta llega en otro idioma o con tazas, onzas, libras o °F, la IA la **traduce** y la pasa a gramos, mililitros y °C (sin cambiar cantidades ni número de pasos). Funciona al guardar, en Descubrir y, en segundo plano, con las que ya tenías. **Siempre te lo dice**: la receta lleva la etiqueta «🌍 adaptada», un aviso con lo que se cambió y un botón **Ver original** con el texto tal como venía. Necesita la clave de Gemini. |
-| 🖼️ **Ficha con foto y post incrustado** | La foto se guarda en tu servidor (los enlaces de las redes caducan) y el vídeo original (Instagram, TikTok, YouTube, Vimeo, Facebook) se ve **al final de la receta, sin salir de la app**. |
-| 👨‍👩‍👧 **Para toda la familia** | Invita a quien quieras: entra en tu espacio y ve tus recetarios, y tiene su propia bandeja. Quien se registra por su cuenta empieza con un espacio vacío. |
-| 🎲 **«Sorpréndeme»** | ¿No sabes qué cenar? Una receta al azar con filtros: dulce o salado, entrante, primero, segundo, postre, **sin horno**. |
-| 🔥 **Descubrir: lo más visto, sin configurar nada** | Pulsa **Buscar** y la app busca por sí misma en **YouTube, Instagram y TikTok** las publicaciones de recetas con más visualizaciones (en Instagram, más «me gusta») usando tus **palabras** («navidad, tarta, -pescado»; sin ellas, la época del año). Hasta **30 propuestas por búsqueda**; un desplegable de **tipo de plato con selección múltiple** (entrantes, primeros, segundos, postres, carne, pescado, vegetariano…) condiciona la búsqueda junto con tus palabras. Muestra la popularidad de cada una, el vídeo incrustado y, si hay IA, la receta extraída (ingredientes y pasos, traducida y en medidas españolas); sin receta escrita se guarda como borrador con su enlace. **No se repite una fuente** (misma cuenta y mismo plato) y la lista solo cambia cuando pulsas Buscar. Opcionalmente puedes añadir tus propios canales o blogs (RSS). *Nota: lee páginas públicas sin claves ni API oficial. YouTube es fiable; Instagram y TikTok se encuentran con un buscador que limita las consultas (unas 10 publicaciones por plataforma y búsqueda, y puede dejar de responder si se le insiste), así que pueden salir menos de 30 o fallar temporalmente. En *Ajustes* hay un botón **Probar IA** para comprobar la clave de Gemini.* |
-| 🔐 **En serio con tus datos** | Verificación por correo, **doble factor obligatorio**, claves de acceso (**Face ID / huella**), recuperación de contraseña. Todo vive en tu servidor. |
+| **Compartir → Guardar receta** | Desde Instagram, TikTok, YouTube, Facebook o cualquier web: un **atajo de iPhone** (lo genera la propia app) manda el enlace a tu servidor. El atajo te **pregunta en qué recetario(s)** la quieres y, si tienen subrecetarios, **también en cuál**. |
+| **Pegar un enlace o escribirla a mano** | Desde la pestaña *Guardar*. También se puede cargar en bloque desde otra app (`POST /api/migrar`). |
+| **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo o la página en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace. |
+| **Siempre en castellano y en medidas españolas** | Si llega en otro idioma o con tazas, onzas, libras o °F, la IA la **traduce** y pasa las medidas a g, ml y °C sin cambiar cantidades ni el número de pasos. La receta lo dice (**«🌍 adaptada»**) y tiene un botón **Ver original**. |
+| **No duplica** | Reconoce una receta por su enlace y también por su **origen**: misma cuenta o canal + mismo plato = misma receta («Ya la tenías»). Una variante («Tiramisú de fresa») sí es otra. |
+
+### 🗂️ Organizar
+| | |
+|---|---|
+| **Recetarios dentro de recetarios** | Cada uno crea los que quiera (hasta 3 niveles: «Cenas» › «Rápidas»…), los **renombra y elimina** (las recetas nunca se borran) y una receta puede estar en **varios** a la vez. |
+| **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para pasarla a un recetario y **← desliza** para eliminarla: clasificar 20 recetas lleva un minuto. |
+| **Navegación simple** | Por defecto ves todas tus recetas (en páginas de 50, con el total real). Tres tarjetas llevan a lo pendiente, a los recetarios y a todo. |
+| **Buscar y filtrar** | Buscador por título, autor o ingrediente y un **embudo** con dos columnas: *plato* (entrantes, primeros, segundos, postres) y *tipo* (salado, dulce, carne, pescado, marisco, verdura, pasta y arroz, legumbres, huevos, sin horno). Las recetas se **etiquetan solas** (con IA o por palabras clave). |
+| **🎲 Sorpréndeme** | Una receta al azar respetando los filtros. |
+| **Ficha completa** | Foto (guardada en tu servidor: los enlaces de las redes caducan), ingredientes, pasos, notas, el **vídeo original incrustado al final** (Instagram, TikTok, YouTube, Vimeo, Facebook) y botón «Abrir en…» si una plataforma no deja incrustarlo. |
+
+### 🔥 Descubrir, sin configurar nada
+Pulsa **Buscar recetas populares** y la app busca por sí misma en **YouTube, Instagram y TikTok** las publicaciones de recetas con más visualizaciones (en Instagram, más «me gusta»):
+- **Hasta 30 propuestas** por búsqueda, repartidas entre las plataformas, con su popularidad («👁 1,5 M», «❤️ 1,1 mil»).
+- Condiciónala con **palabras** («navidad, tarta, -pescado»; con «-» se excluyen) y con el desplegable de **tipo de plato** (selección múltiple). Sin nada, usa la **época del año**.
+- La ⭐ te deja elegir **en qué recetario** guardarla; **desliza →** para reubicarla o **←** para descartarla. Con IA, la propuesta trae ingredientes y pasos; sin receta escrita se guarda como borrador con su enlace.
+- **La lista solo cambia cuando pulsas Buscar**, y nunca repite una fuente ya vista o guardada.
+- Opcional: añade tus propios **canales de YouTube o blogs (RSS)** en *Ajustes*; se leen en cada búsqueda.
+
+### 👨‍👩‍👧 Para toda la familia, con seguridad
+- **Espacios:** quien se registra por su cuenta empieza con un espacio vacío; quien entra por **invitación** se une al espacio de quien le invita (ve sus recetas y recetarios) y tiene su propia bandeja. Cualquiera puede invitar desde *Ajustes*.
+- **Seguridad:** verificación por correo, **doble factor obligatorio**, claves de acceso (**Face ID / huella**), recuperación de contraseña, sesiones revocables y claves del atajo revocables que solo sirven para guardar recetas.
+- **Instalable** como app en iPhone y Android, con zoom, deslizar para actualizar y modo oscuro.
 
 ## 🧭 Cómo funciona
 
@@ -41,15 +59,13 @@
 flowchart LR
     A[📱 Ves una receta en Instagram, TikTok, YouTube o una web] --> B[Compartir → Guardar receta]
     B --> C{La app lee el pie del vídeo<br/>o los datos de la página}
-    C -->|ingredientes y pasos claros| D[🍽️ Ficha completa]
+    C -->|ingredientes y pasos claros| D[🍽️ Ficha completa<br/>traducida y en medidas españolas]
     C -->|no hay receta clara| E[📝 Borrador con su enlace]
     D --> F[📥 Pendiente de clasificar]
     E --> F
-    F -->|desliza ←| G[📚 Tu recetario: Cenas, Postres, Navidad…]
-    F -->|desliza →| H[🗑️ Eliminar]
+    F -->|desliza →| G[📚 Tu recetario: Cenas › Rápidas, Postres, Navidad…]
+    F -->|desliza ←| H[🗑️ Eliminar]
 ```
-
-Una receta existe **una sola vez** (se reconoce por su enlace) y puede estar en **varios recetarios** a la vez, sin duplicarse.
 
 ## 🚀 Pruébala en 2 minutos
 
@@ -61,25 +77,25 @@ APP_URL=http://localhost:8093
 GEMINI_API_KEY=            # opcional: sin ella solo se leen webs con datos de receta
 ```
 
+> ⚠️ En el `docker-compose.yml`, la línea de `volumes` apunta a una carpeta del servidor del autor (`/volume1/docker/recetas/data`): **cámbiala por la tuya** (por ejemplo `./data:/data`) y borra la línea transitoria `recetas_data:/viejo:ro` y el apartado `volumes:` del final (solo sirven para migrar una instalación antigua).
+
 ```bash
 docker compose up -d --build
 ```
 
-Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor. Sin correo configurado, el enlace de verificación aparece en el registro del contenedor (`docker compose logs recetas`).
+Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor. Sin correo configurado, el enlace de verificación aparece en el registro del contenedor (`docker compose logs recetas`). Con **`REGISTRO_ABIERTO=false`** y `ALLOWED_EMAILS` solo se registran tus correos y los invitados.
 
-> 💡 Para usar **Face ID / huella** y el atajo del iPhone fuera de casa, publícala detrás de HTTPS (por ejemplo con un proxy inverso) y pon esa dirección en `APP_URL`.
+> 💡 Para usar **Face ID / huella** y el atajo del iPhone fuera de casa, publícala detrás de HTTPS (por ejemplo con un proxy inverso) y pon esa dirección en `APP_URL`. En *Ajustes* hay un indicador de si la IA está activa y un botón **🧪 Probar IA** que hace una llamada real y explica cualquier error.
 
 ## 📲 El atajo del iPhone
 
-La forma más cómoda de usar la app: **Compartir → Guardar receta** desde Instagram, TikTok, YouTube o cualquier web, sin abrirla. El atajo te **pregunta en qué recetario(s)** guardarla (puedes elegir varios) y, si el elegido tiene subrecetarios, **te pregunta también en cuál** (la lista se pide a la app en cada uso, así que los recetarios nuevos aparecen solos).
-
-1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal, revocable y solo sirve para guardar recetas).
+1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal y revocable; solo sirve para guardar recetas y listar tus recetarios).
 2. Pulsa **Copiar prompt del atajo** (ya incluye tu dirección y tu clave).
 3. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
 
-Si prefieres hacerlo a mano o tu generador no lo consigue, son seis acciones: *Obtener texto de la entrada* → *Obtener URL del texto* → *Obtener contenido de URL* (`POST https://TU_DOMINIO/api/importar`, cabecera `Authorization: Bearer TU_CLAVE`, cuerpo JSON `{"url": <enlace>, "texto": <texto>}`) → *Obtener diccionario* → *Obtener valor* `mensaje` → *Mostrar notificación*. Actívalo en *Mostrar en la hoja para compartir* (URL y Texto).
+Si el generador no lo consigue, la app trae también los pasos para montarlo a mano. Si algo falla, el mensaje de la notificación dice qué faltaba.
 
-<details><summary>Prompt para el generador de atajos</summary>
+<details><summary>Prompt para el generador de atajos (con «TU_DOMINIO» y «TU_CLAVE»)</summary>
 
 ```
 Crea un atajo de iPhone llamado «Guardar receta» con estas acciones, en este orden:
@@ -115,20 +131,26 @@ No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 | `APP_URL` | sí | Dirección por la que se accede, sin barra final. Con `https` para Face ID/huella. |
 | `REGISTRO_ABIERTO` | no | `true` (por defecto): cualquiera puede crear su cuenta y recibe un espacio vacío. `false`: solo `ALLOWED_EMAILS` e invitados. |
 | `ALLOWED_EMAILS` | con registro cerrado | Correos que pueden crear cuenta sin invitación (separados por comas). |
-| `GEMINI_API_KEY` | no | Clave de [Google AI Studio](https://aistudio.google.com/) para estructurar recetas con IA. |
+| `GEMINI_API_KEY` | no | Clave de [Google AI Studio](https://aistudio.google.com/). Activa: lectura de recetas desde el texto de los vídeos, traducción y medidas, etiquetado y propuestas de Descubrir con ingredientes y pasos. |
 | `RECETAS_IA_MODELO` | no | Modelo de Gemini (por defecto `gemini-2.5-flash`). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Correo por SMTP (verificación, invitaciones, recuperación). |
 | `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | no | Alternativa: servicio de correo central (`POST <URL>/send`); tiene prioridad sobre SMTP. |
 | `PORT_EXTERNO`, `TZ` | no | Puerto publicado (8093) y zona horaria. |
 
-Los datos (SQLite y fotos) están en el volumen `/data`: haz copia de ese volumen y tienes todo.
+**Datos y copias:** todo (base SQLite, usuarios y fotos) vive en la carpeta montada en `/data`. Haz copia de esa carpeta y lo tienes todo.
 
 ## 🛠️ Para curiosos
 
 - **Python 3.12** con la biblioteca estándar (más `webauthn` para las claves de acceso), **SQLite** y una sola página HTML sin dependencias ni *build*.
-- **Importar:** datos estructurados `Recipe` (JSON-LD) → texto compartido + `og:description` → IA (Gemini) que solo usa lo que hay en el texto. Se rechazan los enlaces a direcciones internas.
-- **Migrar de otra app:** `POST /api/migrar` carga recetas en bloque (hasta 100 por llamada) y convierte sus colecciones en recetarios, sin duplicar.
+- **Importar:** datos estructurados `Recipe` (JSON-LD) → texto compartido y descripción de la publicación → IA (Gemini), que solo usa lo que hay en el texto. Se rechazan los enlaces a direcciones internas. Foto, visor, autor, etiquetas y traducción se resuelven en segundo plano para que el atajo responda rápido.
+- **API del atajo** (con la clave personal): `GET /api/recetarios/nombres` (recetarios de primer nivel), `POST /api/recetarios/nombres` con `{"en": …}` (subrecetarios) y `POST /api/importar` con `{"texto": …, "recetario": …}` (acepta también `url`, listas y formularios; saca el enlace del texto).
+- **Migrar de otra app:** `POST /api/migrar` carga recetas en bloque (hasta 100 por llamada), conserva el original y convierte las colecciones en recetarios, sin duplicar.
 - **Administración** dentro del contenedor: `python usuarios.py listar | verificar <correo> | reset2fa <correo> | borrar <correo> | clave <correo>`.
+
+### Limitaciones, sin letra pequeña
+- **Descubrir lee páginas públicas, sin API oficial.** YouTube es fiable; Instagram y TikTok se encuentran con un buscador que da unas 10 publicaciones por consulta y puede dejar de responder si se le insiste, así que una búsqueda puede traer menos de 30 o no incluir alguna plataforma (la app avisa). Si una plataforma cambia su web, esa parte dejará de funcionar. Úsalo con moderación (una búsqueda por minuto): las condiciones de esas plataformas no aprueban la lectura automática.
+- **Instagram no permite reproducir sus vídeos fuera de su app:** el visor muestra la imagen y un botón que la abre; YouTube, TikTok y Vimeo se reproducen dentro, y Facebook depende de cada vídeo.
+- **Sin clave de Gemini** la app funciona, pero no traduce, no extrae recetas del texto de los vídeos y etiqueta solo por palabras clave.
 
 ---
 
