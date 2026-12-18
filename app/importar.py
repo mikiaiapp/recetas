@@ -181,16 +181,30 @@ def json_ld(h):
             return {"titulo": _texto(r.get("name")), "imagen": img if isinstance(img, str) else "", "autor": _texto(r.get("author")), "raciones": _texto(r.get("recipeYield") if not isinstance(r.get("recipeYield"), list) else r["recipeYield"][0]),
                     "ingredientes": [_texto(i) for i in r.get("recipeIngredient") or []], "pasos": _pasos(r.get("recipeInstructions") or [])}
 
+ULTIMO_ERROR = ""
 def _gemini(consigna):
-    """Llama a Gemini y devuelve el JSON de la respuesta (dict) o None. Sin clave, None."""
-    if not CLAVE_IA: return None
+    """Llama a Gemini y devuelve el JSON de la respuesta (dict) o None. Sin clave, None. El motivo del último fallo queda en ULTIMO_ERROR (sin la clave)."""
+    global ULTIMO_ERROR
+    if not CLAVE_IA: ULTIMO_ERROR = "falta la variable GEMINI_API_KEY"; return None
     try:
         r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
             data=json.dumps({"contents": [{"parts": [{"text": consigna}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}).encode(),
             headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
-        d = json.loads(json.load(urllib.request.urlopen(r, timeout=45))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
+        d = json.loads(json.load(urllib.request.urlopen(r, timeout=45))["candidates"][0]["content"]["parts"][0]["text"]); ULTIMO_ERROR = ""; return d if isinstance(d, dict) else None
     except Exception as e:
-        print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
+        cuerpo = ""
+        if hasattr(e, "read"):
+            try: cuerpo = json.loads(e.read().decode("utf-8", "replace")).get("error", {}).get("message", "")
+            except Exception: pass
+        ULTIMO_ERROR = ("%s %s %s" % (type(e).__name__, getattr(e, "code", ""), cuerpo)).replace(CLAVE_IA, "***").strip()[:200]
+        print("[recetas] IA no disponible:", ULTIMO_ERROR, flush=True); return None
+
+def probar_ia():
+    """Prueba real de punta a punta: una receta de ejemplo con la misma consigna de la extracción. Devuelve (funciona, detalle)."""
+    if not CLAVE_IA: return False, "No hay clave: falta la variable GEMINI_API_KEY en el stack."
+    d = ia("Tortilla de patatas. Ingredientes: 4 huevos, 3 patatas, aceite de oliva y sal. Preparación: pela y fríe las patatas en aceite; bate los huevos con sal; mezcla ambos y cuaja la tortilla en la sartén por los dos lados.", "https://ejemplo.invalid")
+    if d and d.get("ingredientes") and d.get("pasos"): return True, "Funciona: Gemini (%s) ha leído la receta de prueba (%d ingredientes, %d pasos)." % (MODELO, len(d["ingredientes"]), len(d["pasos"]))
+    return False, "Gemini no ha respondido bien: %s" % (ULTIMO_ERROR or "respuesta sin ingredientes ni pasos")
 
 def etiquetar(rid):
     """Rellena tipo (salado/dulce), plato, categoría (carne, pescado…) y «sin horno» leyendo título, ingredientes y pasos. Solo los campos vacíos; hasta 2 intentos.
@@ -225,14 +239,7 @@ def ia(texto, url):
                 "Usa SOLO lo que aparece en el texto; no inventes ingredientes, cantidades ni pasos. Si no hay receta, devuelve ingredientes y pasos vacíos. "
                 'Responde únicamente JSON con las claves: titulo, ingredientes (lista de textos), pasos (lista de textos), tiempo, raciones, tipo ("salado" o "dulce"), '
                 'plato ("entrante","primero","segundo","postre" u otro vacío), sin_horno (true/false).\n\nEnlace: %s\n\nTexto:\n%s' % (url, texto[:12000]))
-    try:
-        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
-            data=json.dumps({"contents": [{"parts": [{"text": consigna}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}).encode(),
-            headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
-        t = json.load(urllib.request.urlopen(r, timeout=45))["candidates"][0]["content"]["parts"][0]["text"]
-        d = json.loads(t); return d if isinstance(d, dict) else None
-    except Exception as e:
-        print("[recetas] IA no disponible:", type(e).__name__, flush=True); return None
+    return _gemini(consigna)
 
 def importar(url, texto, email, recetario=""):
     """Como _importar, y si se indica uno o varios nombres de recetario (lista o texto con un nombre por línea), deja la receta en ellos en vez de en «Pendiente de clasificar»."""
@@ -423,22 +430,27 @@ def _buscador(q):
     """Texto (sin codificar) de una búsqueda en DuckDuckGo HTML; sirve para encontrar publicaciones de Instagram y TikTok."""
     return urllib.parse.unquote(_web("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(q)))
 
-def _yt_candidatos(q, n=20):
-    """Vídeos de YouTube para esa búsqueda, ordenados por visualizaciones."""
-    h = _web("https://www.youtube.com/results?search_query=" + urllib.parse.quote(q) + "&sp=CAM%253D")
-    m = re.search(r"var ytInitialData = (\{.*?\});</script>", h, re.S)
-    if not m: raise RuntimeError("YouTube")
-    out = []
-    def rec(o):
-        if isinstance(o, dict):
-            v = o.get("videoRenderer")
-            if v and v.get("videoId"):
-                out.append({"url": "https://www.youtube.com/watch?v=" + v["videoId"], "titulo": "".join(x.get("text", "") for x in v.get("title", {}).get("runs", [])), "autor": "".join(x.get("text", "") for x in (v.get("ownerText") or {}).get("runs", [])),
-                            "vistas": _num((v.get("viewCountText") or {}).get("simpleText", "")), "plataforma": "YouTube"})
-            for x in o.values(): rec(x)
-        elif isinstance(o, list):
-            for x in o: rec(x)
-    rec(json.loads(m.group(1)))
+def _yt_candidatos(consultas, n=40):
+    """Vídeos de YouTube para esas búsquedas (una o varias), ordenados por visualizaciones y sin repetir."""
+    if isinstance(consultas, str): consultas = [consultas]
+    vistos, out, hubo = set(), [], False
+    for q in consultas:
+        h = _web("https://www.youtube.com/results?search_query=" + urllib.parse.quote(q) + "&sp=CAM%253D"); time.sleep(0.8)
+        m = re.search(r"var ytInitialData = (\{.*?\});</script>", h, re.S)
+        if not m: continue
+        hubo = True
+        def rec(o):
+            if isinstance(o, dict):
+                v = o.get("videoRenderer")
+                if v and v.get("videoId") and v["videoId"] not in vistos:
+                    vistos.add(v["videoId"])
+                    out.append({"url": "https://www.youtube.com/watch?v=" + v["videoId"], "titulo": "".join(x.get("text", "") for x in v.get("title", {}).get("runs", [])), "autor": "".join(x.get("text", "") for x in (v.get("ownerText") or {}).get("runs", [])),
+                                "vistas": _num((v.get("viewCountText") or {}).get("simpleText", "")), "plataforma": "YouTube"})
+                for x in o.values(): rec(x)
+            elif isinstance(o, list):
+                for x in o: rec(x)
+        rec(json.loads(m.group(1)))
+    if not hubo: raise RuntimeError("YouTube")
     return sorted(out, key=lambda x: -x["vistas"])[:n]
 
 def _yt_descripcion(url):
@@ -446,12 +458,20 @@ def _yt_descripcion(url):
     try: return json.loads('"' + m.group(1) + '"') if m else ""
     except Exception: return ""
 
-def _ig_candidatos(q, n=12):
+def _enlaces(sitio, patron, consultas, max_consultas=2, n=16):
+    """Enlaces de publicaciones que devuelve el buscador para esas consultas (como mucho 2, espaciadas: si se le insiste, el buscador deja de responder)."""
+    links = []
+    for i, q in enumerate(consultas[:max_consultas]):
+        if i: time.sleep(8)
+        links += re.findall(patron, _buscador(sitio + " " + q))
+    links = list(dict.fromkeys(links))[:n]
+    if not links: raise RuntimeError(sitio)
+    return links
+
+def _ig_candidatos(consultas, n=16):
     """Reels de Instagram encontrados con el buscador; la popularidad son los «me gusta» + comentarios que muestra su página pública."""
-    links = list(dict.fromkeys(re.findall(r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?reel/[\w-]+", _buscador("site:instagram.com/reel " + q))))[:n]
-    if not links: raise RuntimeError("Instagram")
     out = []
-    for u in links:
+    for u in _enlaces("site:instagram.com/reel", r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?reel/[\w-]+", consultas, n=n):
         p = _web(u.split("?")[0].rstrip("/") + "/", UA); time.sleep(1.2)
         d = _meta(p, "og:description"); m = re.search(r"([\d.,KkMm]+)\s+likes?,\s+([\d.,KkMm]+)\s+comments?", d)
         cap = re.search(r':\s*["“](.+)', d, re.S)
@@ -459,11 +479,9 @@ def _ig_candidatos(q, n=12):
                     "desc": cap.group(1).strip(' "”') if cap else "", "plataforma": "Instagram"})
     return sorted(out, key=lambda x: -(x["likes"] + 3 * x["comentarios"]))
 
-def _tt_candidatos(q, n=10):
-    links = list(dict.fromkeys(re.findall(r"https?://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+", _buscador("site:tiktok.com " + q))))[:n]
-    if not links: raise RuntimeError("TikTok")
+def _tt_candidatos(consultas, n=16):
     out = []
-    for u in links:
+    for u in _enlaces("site:tiktok.com", r"https?://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+", consultas, n=n):
         p = _web(u); time.sleep(1.2)
         pc, dg = re.search(r'"playCount":(\d+)', p), re.search(r'"diggCount":(\d+)', p); ds = re.search(r'"desc":"((?:[^"\\]|\\.)*)"', p)
         try: desc = json.loads('"' + ds.group(1) + '"') if ds else ""
@@ -471,9 +489,19 @@ def _tt_candidatos(q, n=10):
         out.append({"url": u, "titulo": desc.split("\n")[0][:90] or "Receta en TikTok", "autor": "@" + re.search(r"tiktok\.com/@([\w.]+)", u).group(1), "vistas": int(pc.group(1)) if pc else 0, "likes": int(dg.group(1)) if dg else 0, "desc": desc, "plataforma": "TikTok"})
     return sorted(out, key=lambda x: -x["vistas"])
 
-def _consulta(inc):
-    """Palabras de la búsqueda: las del filtro o, si no hay, la época del año."""
-    return "receta " + (" ".join(inc) if inc else EPOCA.get(time.localtime().tm_mon, "") + " fácil")
+TIPOS = {"entrante": "entrante", "primero": "primer plato", "segundo": "segundo plato", "postre": "postre", "carne": "carne", "pescado": "pescado", "marisco": "marisco", "vegetariano": "vegetariana",
+         "pasta": "pasta", "arroz": "arroz", "legumbres": "legumbres", "huevos": "huevos", "sopas": "sopa crema", "ensaladas": "ensalada", "sinhorno": "sin horno"}
+def _consultas(inc, tipos):
+    """Búsquedas: las palabras del filtro (o la época del año) combinadas con cada tipo de plato elegido (hasta 4); sin tipos, tres variantes."""
+    base = " ".join(inc) if inc else EPOCA.get(time.localtime().tm_mon, "")
+    kws = [TIPOS[x] for x in (tipos or []) if x in TIPOS][:4]
+    if kws: return [re.sub(r"\s+", " ", "receta %s %s" % (base, k)).strip() for k in kws]
+    return [re.sub(r"\s+", " ", x).strip() for x in ("receta " + base + " fácil", base + " recetas caseras", "receta " + base + " paso a paso")]
+
+COCINA = re.compile(r"receta|cocin|ingrediente|prepar|casero|casera|paso a paso|f[aá]cil|r[aá]pid|aperitivo|entrante|postre|tarta|pastel|men[uú]|canap[eé]|plato|salsa|horno|sart[eé]n|thermomix|airfryer|freidora|guiso|croqueta|bizcocho|galleta|ensalada", re.I)
+def parece_receta(c):
+    """Descarta lo que gana la búsqueda por visualizaciones sin ser una receta (canciones, vídeos virales…): el título o el texto deben hablar de cocina."""
+    return bool(COCINA.search((c.get("titulo") or "") + " " + (c.get("desc") or "")[:600]))
 
 def _propuesta_social(c):
     """Propuesta de Descubrir a partir de una publicación: con receta verificada (IA sobre su texto) o, si no la hay, solo el vídeo con su popularidad."""
@@ -501,43 +529,57 @@ def _coincide(texto, inc, exc):
     n = A._n(texto)
     return (not inc or any(k in n for k in inc)) and not any(k in n for k in exc)
 
-def actualizar(email, palabras="", plataformas=None):
-    """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro o, sin ellas, de la época del año) y añade a Descubrir las que
-    no estén ya guardadas ni vistas; además lee las fuentes propias del espacio, si las hay. Solo se ejecuta cuando el usuario lo pide. Una a la vez por espacio, con 1 minuto de espera."""
+OBJETIVO = 30
+def actualizar(email, palabras="", plataformas=None, tipos=None):
+    """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro y los tipos de plato elegidos o, sin ellos, la época del año) y
+    añade a Descubrir hasta 30 propuestas nuevas, que no estén ya guardadas ni vistas, repartidas entre las plataformas; además lee las fuentes propias del espacio, si las hay.
+    Solo se ejecuta cuando el usuario lo pide. Una a la vez por espacio, con 1 minuto de espera."""
     esp = A.espacio(email); est = ACT.get(esp, {}); inc, exc = _terminos(palabras)
     plat = [p for p in (plataformas or ["youtube", "instagram", "tiktok"]) if p in ("youtube", "instagram", "tiktok")] or ["youtube", "instagram", "tiktok"]
+    tipos = [x for x in (tipos or []) if x in TIPOS]
     if est.get("corre"): return {"estado": "en_curso"}
     if est.get("fin") and time.time() - est["fin"] < 60: return {"estado": "espera", "minutos": 1}
-    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": []}
+    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}}
     def trabajo():
-        n = rev = coin = 0; fallos = []; q = _consulta(inc)
-        por = 4 if len(plat) > 1 else 8
+        n = rev = coin = 0; fallos = []; por_plat = {}; qs = _consultas(inc, tipos); listas = {}
         try:
             for nombre, fn in (("youtube", _yt_candidatos), ("instagram", _ig_candidatos), ("tiktok", _tt_candidatos)):
                 if nombre not in plat: continue
-                try: cands = fn(q)
+                try: cands = fn(qs)
                 except Exception as x: fallos.append(nombre.capitalize()); print("[recetas] descubrir", nombre, type(x).__name__, flush=True); continue
-                tomadas = 0
+                libres = []
                 for c in cands:
-                    if tomadas >= por: break
                     if A.vista(esp, c["url"]): continue
                     rev += 1
                     if exc and not _coincide(c["titulo"] + " " + (c.get("desc") or ""), [], exc): continue
-                    coin += 1; A.marcar_vista(esp, c["url"])
-                    if A.repetida(esp, c["url"], c["autor"], c["titulo"]): continue
-                    d = _propuesta_social(c)
-                    if not A.repetida(esp, c["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, c["url"], d); n += 1; tomadas += 1
+                    if not parece_receta(c): A.marcar_vista(esp, c["url"]); continue
+                    if A.repetida(esp, c["url"], c["autor"], c["titulo"]): A.marcar_vista(esp, c["url"]); continue
+                    libres.append(c)
+                listas[nombre] = libres
+            elegidas = []                                                    # reparto por turnos entre plataformas hasta 30; lo que sobre de una lo ocupan las otras
+            while len(elegidas) < OBJETIVO and any(listas.values()):
+                for nombre in list(listas):
+                    if listas[nombre] and len(elegidas) < OBJETIVO: elegidas.append(listas[nombre].pop(0))
+            coin = len(elegidas)
+            def una(c):
+                try: return c, _propuesta_social(c)
+                except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=2 if CLAVE_IA else 4) as pool:
+                for c, d in pool.map(una, elegidas):
+                    A.marcar_vista(esp, c["url"])
+                    if d and not A.repetida(esp, c["url"], d["author"], d["title"]):
+                        A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n
             for f in A.fuentes(email):                  # fuentes propias (opcionales): canales y blogs que el usuario haya añadido
                 for e in leer_feed(_get(f["feed"]))[1][:(30 if (inc or exc) else 8)]:
-                    if n >= 16: break
                     if A.vista(esp, e["url"]): continue
                     rev += 1
                     if (inc or exc) and not _coincide(e["titulo"] + " " + re.sub(r"<[^>]+>", " ", html.unescape(e["desc"])), inc, exc): continue
                     coin += 1; A.marcar_vista(esp, e["url"])
                     if A.repetida(esp, e["url"], e["autor"], e["titulo"]): continue
                     d = _receta_de_entrada(e)
-                    if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1
-        except Exception as x: print("[recetas] actualizar:", type(x).__name__, flush=True)
-        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "fin": time.time()}
+                    if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1; por_plat["Fuentes propias"] = por_plat.get("Fuentes propias", 0) + 1
+        except Exception as x: print("[recetas] actualizar:", type(x).__name__, str(x)[:80], flush=True)
+        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "por": por_plat, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
 def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})

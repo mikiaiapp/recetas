@@ -97,6 +97,7 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
                 b, ct = A.leer_imagen(rid)
                 return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
+            if ruta == "/api/estado": return self._json({"ok": True, "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else ""})
             if ruta == "/api/fuentes": return self._json({"ok": True, "fuentes": A.fuentes(e)})
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
@@ -143,6 +144,8 @@ class H(BaseHTTPRequestHandler):
         e = self._auth(permitir_token=(ruta in ("/api/importar", "/api/ping", "/api/recetarios/nombres")))
         if not e: return
         try:
+            if ruta == "/api/ia/probar":
+                ok, det = I.probar_ia(); return self._json({"ok": True, "funciona": ok, "detalle": det})
             if ruta == "/api/ping": return self._json({"ok": True, "usuario": e})
             if ruta == "/api/recetarios/nombres":
                 h, l = A.subrutas(e, str(self._cuerpo().get("en") or "")); return self._json({"ok": True, "hay_hijos": "si" if h else "no", "lista": l})
@@ -174,7 +177,7 @@ class H(BaseHTTPRequestHandler):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
             if ruta == "/api/fuentes":
                 url = (self._cuerpo().get("url") or "").strip(); feed, nombre = I.resolver_fuente(url); A.fuente_alta(e, url, feed, nombre); return self._json({"ok": True, "nombre": nombre})
-            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e, str((b := self._cuerpo()).get("palabras") or "")[:200], b.get("plataformas") if isinstance(b.get("plataformas"), list) else None)})
+            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e, str((b := self._cuerpo()).get("palabras") or "")[:200], b.get("plataformas") if isinstance(b.get("plataformas"), list) else None, b.get("tipos") if isinstance(b.get("tipos"), list) else None)})
             if ruta == "/api/atajo": return self._json({"ok": True, "token": A.token_nuevo(e, self._cuerpo().get("nombre")), "url": U.URL})
             if ruta == "/api/invitar":
                 c = (self._cuerpo().get("email") or "").strip().lower()
