@@ -307,7 +307,8 @@ def estrella(did, email):
         c.execute("INSERT OR IGNORE INTO estrellas VALUES(?,?)", (email, did))
         rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": plataforma(url), "tiempo": d.get("time", ""),
                         "ingredientes": d.get("ing", []), "pasos": d.get("steps", []), "notas": " ".join(x for x in (d.get("why"), d.get("note")) if x),
-                        "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno"), "adaptada": d.get("adaptada"), "original": d.get("original")}, email)
+                        "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno"), "adaptada": d.get("adaptada"), "original": d.get("original"),
+                        "estado": "guardada" if d.get("ing") and d.get("steps") else "borrador"}, email)
         return True, rec["id"]
 
 # ------------------------------------------------------------------ tokens del atajo
