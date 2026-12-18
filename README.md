@@ -86,21 +86,20 @@ Crea un atajo de iPhone llamado «Guardar receta» con estas acciones, en este o
 Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la hoja para compartir») y que acepte como entrada solo URL y Texto. Si se ejecuta sin entrada, que use el contenido del portapapeles.
 
 1. «Obtener texto de» la Entrada del atajo. Guárdalo en una variable «Texto».
-2. «Obtener URL de» la variable «Texto» y quédate solo con la primera. Guárdala en una variable «Enlace».
-3. «Obtener contenido de URL» (método GET): https://TU_DOMINIO/api/recetarios/nombres con la cabecera «Authorization» = Bearer TU_CLAVE.
-4. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «principales» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» y con la opción «Seleccionar varios» activada. Guarda la elección en una variable «Elegidos».
-5. Crea una variable de texto vacía «Destinos». Después «Repetir con cada elemento» de «Elegidos» y dentro de la repetición:
+2. «Obtener contenido de URL» (método GET): https://TU_DOMINIO/api/recetarios/nombres con la cabecera «Authorization» = Bearer TU_CLAVE.
+3. «Obtener diccionario de» ese contenido, «Obtener valor del diccionario» con la clave «principales» y «Elegir de la lista» preguntando «¿En qué recetario lo guardo?» y con la opción «Seleccionar varios» activada. Guarda la elección en una variable «Elegidos».
+4. Crea una variable de texto vacía «Destinos». Después «Repetir con cada elemento» de «Elegidos» y dentro de la repetición:
    a. «Obtener contenido de URL»: https://TU_DOMINIO/api/recetarios/nombres, método POST, cabeceras «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json, cuerpo JSON con un campo de tipo texto «en» = el elemento de la repetición.
    b. «Obtener diccionario de» el resultado y «Obtener valor del diccionario» con la clave «hay_hijos».
    c. «Si» «hay_hijos» es igual a «si»: «Obtener valor del diccionario» con la clave «lista», «Elegir de la lista» preguntando «¿Y en qué subrecetario?» con «Seleccionar varios» activado y «Añadir a la variable» «Destinos» lo elegido. «Si no»: «Añadir a la variable» «Destinos» el elemento de la repetición. Termina el «Si» y la repetición.
-6. «Obtener contenido de URL»:
+5. «Obtener contenido de URL»:
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «url» = la variable «Enlace», «texto» = la variable «Texto» y «recetario» = la variable «Destinos» (varios nombres, uno por línea).
-7. «Obtener diccionario de» el contenido de la URL.
-8. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
-9. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
+   - Cuerpo de la solicitud: JSON con dos campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea).
+6. «Obtener diccionario de» el contenido de la URL.
+7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
+8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
 
 No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 ```

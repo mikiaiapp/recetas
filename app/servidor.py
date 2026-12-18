@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Servidor de «Recetas»: recetario compartido con usuarios (2FA obligatorio, claves de acceso, registro solo por invitación; ver usuarios.py).
 Solo biblioteca estándar de Python (más «webauthn» para las claves de acceso). Si faltan APP_URL o JWT_SECRET (o, con registro cerrado, ALLOWED_EMAILS) no arranca."""
-import json, os, sys, urllib.parse
+import json, os, re, sys, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import usuarios as U, almacen as A, importar as I
@@ -11,6 +11,17 @@ def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
               "display": "standalone", "background_color": "#eef3f9", "theme_color": "#12345a",
               "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+
+def _campo(d, *claves):
+    """Valor de texto de la primera clave (sin distinguir mayúsculas) que lo tenga; las listas se unen por líneas; los diccionarios cuentan como vacíos."""
+    for k in claves:
+        for kk in d:
+            if str(kk).lower() == k:
+                v = d[kk]
+                v = "\n".join(str(x) for x in v if x) if isinstance(v, list) else ("" if isinstance(v, dict) else v)
+                v = str(v or "").strip()
+                if v: return v
+    return ""
 
 class H(BaseHTTPRequestHandler):
     server_version = "Recetas"
@@ -43,8 +54,12 @@ class H(BaseHTTPRequestHandler):
         return None
     def _cuerpo(self, maximo=200_000):
         n = int(self.headers.get("Content-Length", "0") or 0)
-        if not 0 < n < maximo: raise ValueError("cuerpo no válido")
-        d = json.loads(self.rfile.read(n)); 
+        if not 0 < n < maximo: raise ValueError("cuerpo no válido (vacío o demasiado grande)")
+        crudo = self.rfile.read(n)
+        try: d = json.loads(crudo)
+        except Exception:
+            d = {k: v[0] for k, v in urllib.parse.parse_qs(crudo.decode("utf-8", "replace")).items()}      # el atajo puede enviar un formulario en vez de JSON
+            if not d: raise ValueError("cuerpo no válido (ni JSON ni formulario)")
         if not isinstance(d, dict): raise ValueError("cuerpo no válido")
         return d
 
@@ -132,7 +147,12 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/recetarios/nombres":
                 h, l = A.subrutas(e, str(self._cuerpo().get("en") or "")); return self._json({"ok": True, "hay_hijos": "si" if h else "no", "lista": l})
             if ruta == "/api/importar":
-                d = self._cuerpo(); r, nueva, msg = I.importar(d.get("url", ""), d.get("texto", ""), e, d.get("recetario") or "")
+                d = self._cuerpo(); url, texto = _campo(d, "url", "enlace", "link", "entrada", "input"), _campo(d, "texto", "text", "contenido")
+                if not url:
+                    m = re.search(r"https?://\S+", texto); url = m.group(0) if m else ""
+                url = url.split()[0] if url else ""
+                if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «url» = Enlace y «texto» = Texto." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
+                r, nueva, msg = I.importar(url, texto, e, d.get("recetario") or "")
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
             if ruta == "/api/migrar":
                 it = self._cuerpo(maximo=3_000_000).get("recetas")
@@ -183,12 +203,22 @@ def _etiquetas():
         except Exception as x: print("[recetas] etiquetas:", type(x).__name__, flush=True)
         time.sleep(10)
 
+def _traducciones():
+    """Segundo plano: traduce al castellano y pasa a medidas españolas las recetas guardadas en otro idioma o con unidades no españolas (una cada 12 s). Requiere clave de Gemini."""
+    import time
+    while True:
+        try:
+            if I.CLAVE_IA:
+                for rid in A.pendientes_traducir(1): I.traducir_receta(rid)
+        except Exception as x: print("[recetas] traducciones:", type(x).__name__, flush=True)
+        time.sleep(12)
+
 def main():
     if not U.activo():
         print("Recetas: faltan APP_URL o JWT_SECRET (o ALLOWED_EMAILS con el registro cerrado). Defínelas en las variables del stack. No arranco.", flush=True); sys.exit(1)
     A.con(); puerto = int(os.environ.get("PORT") or 8080)
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
-    import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start()
+    import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 
 if __name__ == "__main__": main()

@@ -242,6 +242,46 @@ def importar(url, texto, email, recetario=""):
     if faltan: msg += " (No encuentro: %s; " % ", ".join("«%s»" % f[:40] for f in faltan) + ("el resto sí." if puestos else "queda en Pendiente de clasificar.") + ")"
     return A.obtener(r["id"], email) or r, nueva, msg
 
+# ------------------------------------------------------------------ traducción al castellano y unidades del sistema español
+ES = set("de la el los las con y en para una un se al del que por hasta cucharada cucharadita minutos añade mezcla pon cocina hornea deja".split())
+EN = set("the and with to of until in for add mix stir cook bake let then minutes minute cup tbsp tsp oven pan salt pepper until into over".split())
+IMPERIAL = re.compile(r"\b(cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|fl\.? ?oz|sticks?|inch(?:es)?|quarts?|pints?|gallons?)\b|°\s?F\b|\bdegrees? F\b|\bF\b(?=\s*\))", re.I)
+def necesita_adaptar(titulo, ingredientes, pasos):
+    """(otro_idioma, unidades_no_españolas) por heurística sobre el texto de la receta."""
+    txt = " ".join([titulo or ""] + list(ingredientes or []) + list(pasos or []))
+    palabras = re.findall(r"[a-záéíóúñü]+", txt.lower()); es = sum(1 for w in palabras if w in ES); en = sum(1 for w in palabras if w in EN)
+    return (en > es and en >= 3), bool(IMPERIAL.search(txt))
+
+def adaptar(datos):
+    """Si la receta viene en otro idioma o con unidades no españolas (tazas, onzas, libras, °F, pulgadas…), la traduce al castellano de España y convierte las medidas al sistema métrico con IA.
+    Devuelve (datos, cambiado). Sin clave de IA, o si algo falla, devuelve los datos tal cual. Nunca cambia el número de ingredientes ni de pasos."""
+    ing, pasos = list(datos.get("ingredientes") or []), list(datos.get("pasos") or [])
+    idioma, unidades = necesita_adaptar(datos.get("titulo"), ing, pasos)
+    if not CLAVE_IA or not (idioma or unidades) or not (ing or pasos): return datos, False
+    d = _gemini("Eres traductor de recetas de cocina. Traduce al castellano de España (si ya está en castellano, déjalo igual) y convierte TODAS las medidas al sistema español/métrico: tazas, onzas, libras, barras de mantequilla, "
+                "pulgadas y grados Fahrenheit pasan a gramos, kilos, mililitros, litros, centímetros y grados Celsius (usa gramos para sólidos y mililitros para líquidos; 1 taza de harina ≈ 125 g, de azúcar ≈ 200 g, de líquido ≈ 240 ml; 1 stick de mantequilla = 115 g); "
+                "las cucharadas y cucharaditas se mantienen. Redondea a cifras cómodas (por ejemplo 237 ml → 240 ml; 350 °F → 180 °C). NO cambies las cantidades salvo por la conversión, NO añadas ni quites ingredientes ni pasos y conserva el orden y el número de elementos. "
+                'Responde solo JSON con: titulo, ingredientes (lista), pasos (lista), tiempo (texto breve como «45 min»), notas (texto, vacío si no hay).\n\nReceta:\n' + json.dumps({"titulo": datos.get("titulo"), "ingredientes": ing, "pasos": pasos, "tiempo": datos.get("tiempo") or "", "notas": datos.get("notas") or ""}, ensure_ascii=False))
+    if not d or len(d.get("ingredientes") or []) != len(ing) or len(d.get("pasos") or []) != len(pasos): return datos, False
+    nuevo = dict(datos); nuevo["ingredientes"] = [str(x) for x in d["ingredientes"]]; nuevo["pasos"] = [str(x) for x in d["pasos"]]
+    if d.get("titulo"): nuevo["titulo"] = str(d["titulo"])[:200]
+    if d.get("tiempo"): nuevo["tiempo"] = str(d["tiempo"])[:100]
+    if "notas" in datos or d.get("notas"): nuevo["notas"] = str(d.get("notas") or datos.get("notas") or "")
+    return nuevo, True
+
+def traducir_receta(rid):
+    """Segundo plano: adapta (traduce y convierte unidades) una receta ya guardada. Se mira una sola vez (trad_intento): 9 = revisada."""
+    c = A.con(); r = c.execute("SELECT titulo, ingredientes, pasos, tiempo, notas FROM recetas WHERE id=?", (rid,)).fetchone()
+    if not r: return
+    datos = {"titulo": r["titulo"], "ingredientes": json.loads(r["ingredientes"] or "[]"), "pasos": json.loads(r["pasos"] or "[]"), "tiempo": r["tiempo"], "notas": r["notas"]}
+    idioma, unidades = necesita_adaptar(datos["titulo"], datos["ingredientes"], datos["pasos"])
+    if not (idioma or unidades): A.marcar_traduccion(rid, 9); return
+    nuevo, ok = adaptar(datos)
+    if ok:
+        c.execute("UPDATE recetas SET titulo=?, ingredientes=?, pasos=?, tiempo=?, notas=?, trad_intento=9 WHERE id=?", (nuevo["titulo"], json.dumps(nuevo["ingredientes"], ensure_ascii=False), json.dumps(nuevo["pasos"], ensure_ascii=False), nuevo.get("tiempo") or "", nuevo.get("notas") or "", rid))
+    else: c.execute("UPDATE recetas SET trad_intento=COALESCE(trad_intento,0)+1 WHERE id=?", (rid,))          # fallo de la IA: hasta 2 intentos más (al llegar a 3 no se vuelve a mirar)
+    if not ok and (c.execute("SELECT trad_intento FROM recetas WHERE id=?", (rid,)).fetchone()[0] or 0) >= 3: A.marcar_traduccion(rid, 9)
+
 def _importar(url, texto, email):
     """Devuelve (receta, nueva, mensaje)."""
     url = A.normalizar_url(url)
@@ -269,9 +309,12 @@ def _importar(url, texto, email):
         if dup:
             r = A.obtener(dup, email); return r, False, "Ya la tenías: «%s» (misma fuente, %s). No la he duplicado." % (r["titulo"], nuevo["autor"])
     ok = bool(nuevo.get("ingredientes") and nuevo.get("pasos"))
+    adaptada = False; necesitaba = False
+    if ok: necesitaba = any(necesita_adaptar(nuevo.get("titulo"), nuevo.get("ingredientes"), nuevo.get("pasos"))); nuevo, adaptada = adaptar(nuevo)
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
-    return r, creada, "Receta guardada." if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
+    if ok and (adaptada or not necesitaba): A.marcar_traduccion(r["id"], 9)
+    return r, creada, ("Receta guardada" + (" y traducida al castellano con medidas españolas." if adaptada else ".")) if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
 
 
 # ------------------------------------------------------------------ Descubrir por cuenta propia: feeds RSS/Atom (canales de YouTube, blogs de cocina)
@@ -345,6 +388,7 @@ def _receta_de_entrada(e):
         res = ia(e["titulo"] + "\n" + texto, e["url"]) if len(texto) > 60 else None
         if res and res.get("ingredientes") and res.get("pasos"): datos = {**(datos or {}), **{k: v for k, v in res.items() if v not in (None, "", [])}}
     if not (datos and datos.get("ingredientes") and datos.get("pasos")): return None
+    datos, _ = adaptar(datos)               # a castellano y medidas españolas
     return {"id": e["url"], "url": e["url"], "title": datos.get("titulo") or e["titulo"], "author": e["autor"], "type": datos.get("tipo") or "", "course": datos.get("plato") or "",
             "sinHorno": bool(datos.get("sin_horno")), "time": datos.get("tiempo") or "", "why": "", "ing": datos["ingredientes"][:60], "steps": datos["pasos"][:60], "note": ""}
 

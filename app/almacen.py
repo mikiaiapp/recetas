@@ -31,7 +31,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
@@ -511,3 +511,6 @@ def borrar_recetario(rid, email):
         for x in recetas:
             if not c.execute("SELECT 1 FROM recetario_receta WHERE receta_id=?", (x,)).fetchone(): asociar(x, recetario_propio(email), email)
         return len(recetas)
+
+def pendientes_traducir(n=5): return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE COALESCE(trad_intento,0)=0 ORDER BY id DESC LIMIT ?", (n,))]
+def marcar_traduccion(rid, valor): con().execute("UPDATE recetas SET trad_intento=? WHERE id=?", (valor, rid))
