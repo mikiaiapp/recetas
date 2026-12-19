@@ -92,7 +92,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
-                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": bool(A.cuenta_cookidoo(e) and A.en_thermomix(rid))}) if r else self._err("no existe", 404)
+                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": bool(A.cuenta_cookidoo(e) and A.en_thermomix(rid)), "cookidoo_foto": bool((A.cuenta_cookidoo(e) or {}).get("foto_auto"))}) if r else self._err("no existe", 404)
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
@@ -107,7 +107,7 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
             if ruta == "/api/cookidoo":
                 cu = A.cuenta_cookidoo(e)
-                return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu)} if cu else None),
+                return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu), "foto": bool(cu["foto_auto"])} if cu else None),
                                    "recetarios": [{"id": x["id"], "nombre": x["nombre"], "ruta": x["ruta"], "nivel": x["nivel"], "thermomix": bool(x.get("thermomix"))} for x in A.recetarios(e) if x["generico"]]})
             if ruta == "/api/usuarios":
                 m = A.miembros(e); us = U.leer(); inv = U.invitados()
@@ -184,7 +184,7 @@ class H(BaseHTTPRequestHandler):
                 if not cu: return self._err("configura tu cuenta de Cookidoo en Ajustes", 403)
                 if not A.en_thermomix(rid): return self._err("esta receta no está en un recetario de Thermomix", 403)
                 ruta_foto = None
-                if (self._cuerpo(maximo=2000) if int(self.headers.get("Content-Length", "0") or 0) else {}).get("foto"):
+                if cu.get("foto_auto"):
                     b, ct = A.leer_imagen(rid)
                     if b:
                         import tempfile
@@ -210,6 +210,8 @@ class H(BaseHTTPRequestHandler):
                     except RuntimeError as x: return self._err("No he podido entrar en Cookidoo: " + str(x)[:150], 400)
                 A.cuenta_cookidoo_guardar(e, ce, CK.cifrar(cl), nueva["pais"], nueva["idioma"])
                 return self._json({"ok": True, "probada": CK.disponible()})
+            if ruta == "/api/cookidoo/opciones":
+                A.cookidoo_foto_auto(e, bool(self._cuerpo(maximo=2000).get("foto"))); return self._json({"ok": True})
             if ruta == "/api/cookidoo/recetarios":
                 ids = self._cuerpo().get("ids"); A.fijar_thermomix(e, ids if isinstance(ids, list) else []); return self._json({"ok": True})
             if ruta.startswith("/api/receta/") and ruta.endswith("/imagen"):

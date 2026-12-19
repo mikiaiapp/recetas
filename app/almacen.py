@@ -35,7 +35,7 @@ def con():
         for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
-        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0"), ("recetarios", "thermomix INTEGER DEFAULT 0")):
+        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0"), ("recetarios", "thermomix INTEGER DEFAULT 0"), ("cookidoo_cuentas", "foto_auto INTEGER DEFAULT 1")):
             try: _C.execute("ALTER TABLE %s ADD COLUMN %s" % (tabla, col))
             except sqlite3.OperationalError: pass
         for tabla in ("descubrir", "descartadas", "vistas", "fuentes"):       # Descubrir pasa de espacio a usuario: lo que había va a su dueño (o al primer miembro)
@@ -337,9 +337,11 @@ def token_usuario(t):
     if r: con().execute("UPDATE tokens SET ultimo=? WHERE hash=?", (ahora(), h)); return r["usuario"]
 
 def cuenta_cookidoo(email):
-    r = con().execute("SELECT email, clave, pais, idioma FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
+    r = con().execute("SELECT email, clave, pais, idioma, COALESCE(foto_auto,1) AS foto_auto FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
 def cuenta_cookidoo_guardar(email, ce, clave_cifrada, pais="es", idioma="es"):
-    con().execute("INSERT OR REPLACE INTO cookidoo_cuentas VALUES(?,?,?,?,?)", (email, ce[:120], clave_cifrada, (pais or "es")[:4].lower(), (idioma or "es")[:4].lower()))
+    ant = con().execute("SELECT COALESCE(foto_auto,1) FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone()
+    con().execute("INSERT OR REPLACE INTO cookidoo_cuentas(usuario,email,clave,pais,idioma,foto_auto) VALUES(?,?,?,?,?,?)", (email, ce[:120], clave_cifrada, (pais or "es")[:4].lower(), (idioma or "es")[:4].lower(), ant[0] if ant else 1))
+def cookidoo_foto_auto(email, v): con().execute("UPDATE cookidoo_cuentas SET foto_auto=? WHERE usuario=?", (1 if v else 0, email))
 def cuenta_cookidoo_borrar(email): con().execute("DELETE FROM cookidoo_cuentas WHERE usuario=?", (email,))
 def fijar_thermomix(email, ids):
     """Marca como «de Thermomix» exactamente esos recetarios genéricos del espacio (los demás quedan sin marca)."""
