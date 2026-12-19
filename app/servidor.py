@@ -233,17 +233,26 @@ def _traducciones():
     import time
     while True:
         try:
-            if I.CLAVE_IA:
+            if I.CLAVE_IA and not I.ia_en_pausa():
                 for rid in A.pendientes_traducir(1): I.traducir_receta(rid)
         except Exception as x: print("[recetas] traducciones:", type(x).__name__, flush=True)
         time.sleep(12)
+
+def _nutriciones():
+    """Segundo plano: genera y guarda los valores nutricionales de toda receta que no los tenga (una cada 8 s): las nuevas al guardarlas y, poco a poco, las antiguas."""
+    import time
+    while True:
+        try:
+            for rid in A.pendientes_nutricion(1): I.nutricion_automatica(rid)
+        except Exception as x: print("[recetas] nutrición:", type(x).__name__, flush=True)
+        time.sleep(8)
 
 def main():
     if not U.activo():
         print("Recetas: faltan APP_URL o JWT_SECRET (o ALLOWED_EMAILS con el registro cerrado). Defínelas en las variables del stack. No arranco.", flush=True); sys.exit(1)
     A.con(); puerto = int(os.environ.get("PORT") or 8080)
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
-    import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start()
+    import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start(); threading.Thread(target=_nutriciones, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 
 if __name__ == "__main__": main()

@@ -179,9 +179,11 @@ def json_ld(h):
         if r:
             img = r.get("image"); img = img[0] if isinstance(img, list) and img else img; img = img.get("url") if isinstance(img, dict) else img
             return {"titulo": _texto(r.get("name")), "imagen": img if isinstance(img, str) else "", "autor": _texto(r.get("author")), "raciones": _texto(r.get("recipeYield") if not isinstance(r.get("recipeYield"), list) else r["recipeYield"][0]),
-                    "ingredientes": [_texto(i) for i in r.get("recipeIngredient") or []], "pasos": _pasos(r.get("recipeInstructions") or [])}
+                    "ingredientes": [_texto(i) for i in r.get("recipeIngredient") or []], "pasos": _pasos(r.get("recipeInstructions") or []),
+                    "nutricion": nutricion_json_ld(r.get("nutrition"), r.get("recipeYield") if not isinstance(r.get("recipeYield"), list) else r["recipeYield"][0])}
 
-ULTIMO_ERROR = ""
+ULTIMO_ERROR = ""; PAUSA_IA = [0]
+def ia_en_pausa(): return time.time() < PAUSA_IA[0]
 def _gemini(consigna):
     """Llama a Gemini y devuelve el JSON de la respuesta (dict) o None. Sin clave, None. El motivo del último fallo queda en ULTIMO_ERROR (sin la clave)."""
     global ULTIMO_ERROR
@@ -197,6 +199,7 @@ def _gemini(consigna):
             try: cuerpo = json.loads(e.read().decode("utf-8", "replace")).get("error", {}).get("message", "")
             except Exception: pass
         ULTIMO_ERROR = ("%s %s %s" % (type(e).__name__, getattr(e, "code", ""), cuerpo)).replace(CLAVE_IA, "***").strip()[:200]
+        if " 429 " in " %s " % ULTIMO_ERROR: PAUSA_IA[0] = time.time() + 60          # límite de uso de Google: los procesos de fondo esperan un minuto
         print("[recetas] IA no disponible:", ULTIMO_ERROR, flush=True); return None
 
 def probar_ia():
@@ -259,14 +262,37 @@ def necesita_adaptar(titulo, ingredientes, pasos):
     palabras = re.findall(r"[a-záéíóúñü]+", txt.lower()); es = sum(1 for w in palabras if w in ES); en = sum(1 for w in palabras if w in EN)
     return (en > es and en >= 3), bool(IMPERIAL.search(txt))
 
+def _numero(v):
+    m = re.search(r"(\d+(?:[.,]\d+)?)", str(v or ""))
+    return float(m.group(1).replace(",", ".")) if m else None
+def nutricion_json_ld(nu, raciones=""):
+    """Valores nutricionales de una receta con datos estructurados (schema.org «nutrition», por ración)."""
+    if not isinstance(nu, dict): return None
+    g = lambda *k: next((_numero(nu.get(x)) for x in k if _numero(nu.get(x)) is not None), None)
+    n = {"kcal": g("calories"), "grasas": g("fatContent"), "saturadas": g("saturatedFatContent"), "carbohidratos": g("carbohydrateContent"), "azucares": g("sugarContent"), "fibra": g("fiberContent"), "proteinas": g("proteinContent")}
+    sal = g("saltContent"); na = g("sodiumContent")
+    n["sal"] = sal if sal is not None else (round(na * 2.5 / 1000, 2) if na is not None else None)
+    if n["kcal"] is None and None not in (n["proteinas"], n["grasas"], n["carbohidratos"]): n["kcal"] = round(4 * n["proteinas"] + 9 * n["grasas"] + 4 * n["carbohidratos"])
+    if n["kcal"] is None: return None
+    n = {k: (v if v is not None else 0) for k, v in n.items()}
+    n.update({"raciones": int(_numero(raciones) or 1), "estimado": False, "origen": "la receta original", "fecha": time.strftime("%Y-%m-%d")}); return n
+def nutricion_de_texto(txt):
+    """Valores por ración que CookNest dejó en el texto («Proteínas 5 g Grasas 8 g Carbohidratos 30 g Fibra 3 g»). Si no trae las calorías, se calculan (4-9-4)."""
+    txt = txt or ""; v = {}
+    for k, pat in (("proteinas", r"Prote[ií]nas\s*:?\s*(\d+(?:[.,]\d+)?)"), ("grasas", r"Grasas\s*:?\s*(\d+(?:[.,]\d+)?)"), ("carbohidratos", r"Carbohidratos\s*:?\s*(\d+(?:[.,]\d+)?)"), ("fibra", r"Fibra\s*:?\s*(\d+(?:[.,]\d+)?)"), ("azucares", r"Az[uú]cares\s*:?\s*(\d+(?:[.,]\d+)?)"), ("saturadas", r"Saturadas\s*:?\s*(\d+(?:[.,]\d+)?)")):
+        m = re.search(pat, txt, re.I)
+        if m: v[k] = float(m.group(1).replace(",", "."))
+    if not all(k in v for k in ("proteinas", "grasas", "carbohidratos")): return None
+    m = re.search(r"(\d{2,4})\s*kcal", txt, re.I)
+    v["kcal"] = float(m.group(1)) if m else round(4 * v["proteinas"] + 9 * v["grasas"] + 4 * v["carbohidratos"])
+    for k in ("saturadas", "azucares", "fibra"): v.setdefault(k, 0)
+    v["sal"] = 0; v.update({"raciones": 1, "estimado": False, "origen": "la receta original (calorías calculadas)" if not m else "la receta original", "fecha": time.strftime("%Y-%m-%d")}); return v
+
 CAMPOS_NUTRI = {"kcal": (20, 3500), "grasas": (0, 250), "saturadas": (0, 120), "carbohidratos": (0, 450), "azucares": (0, 300), "fibra": (0, 100), "proteinas": (0, 250), "sal": (0, 30)}
-def calcular_nutricion(rid, email):
-    """Valores nutricionales POR RACIÓN estimados por Gemini a partir de los ingredientes (y las raciones, si constan). Orientativo. Devuelve el diccionario guardado o None."""
-    r = A.obtener(rid, email)
-    if not r or not CLAVE_IA or len(r.get("ingredientes") or []) < 2: return None
+def _estimar_nutricion(titulo, ingredientes, raciones):
     d = _gemini("Eres nutricionista. Estima los valores nutricionales POR RACIÓN de esta receta a partir de sus ingredientes y cantidades (tabla de composición de alimentos típica). "
                 "Raciones: %s. Si no se indican, estima las raciones razonables y devuélvelas. Si falta alguna cantidad, supón una cantidad habitual. Responde solo JSON con números (sin unidades): "
-                "raciones (entero), kcal, grasas (g), saturadas (g), carbohidratos (g), azucares (g), fibra (g), proteinas (g), sal (g).\n\nReceta: %s\nIngredientes:\n- %s" % (r.get("raciones") or "no consta", r["titulo"], "\n- ".join(r["ingredientes"])[:4000]))
+                "raciones (entero), kcal, grasas (g), saturadas (g), carbohidratos (g), azucares (g), fibra (g), proteinas (g), sal (g).\n\nReceta: %s\nIngredientes:\n- %s" % (raciones or "no consta", titulo, "\n- ".join(ingredientes)[:4000]))
     if not d: return None
     n = {}
     for k, (lo, hi) in CAMPOS_NUTRI.items():
@@ -276,8 +302,28 @@ def calcular_nutricion(rid, email):
         n[k] = round(v, 1)
     try: n["raciones"] = max(1, min(40, int(float(d.get("raciones") or 4))))
     except (TypeError, ValueError): n["raciones"] = 4
-    n["estimado"] = True; n["fecha"] = time.strftime("%Y-%m-%d")
-    A.guardar_nutricion(rid, email, n); return n
+    n.update({"estimado": True, "origen": "estimación con IA", "fecha": time.strftime("%Y-%m-%d")}); return n
+
+def calcular_nutricion(rid, email):
+    """A petición (botón de la ficha): estima con IA aunque ya haya valores. Devuelve el diccionario guardado o None."""
+    r = A.obtener(rid, email)
+    if not r or not CLAVE_IA or len(r.get("ingredientes") or []) < 2: return None
+    n = _estimar_nutricion(r["titulo"], r["ingredientes"], r.get("raciones"))
+    if n: A.guardar_nutricion(rid, email, n)
+    return n
+
+def nutricion_automatica(rid):
+    """Segundo plano, nada más guardar una receta (o al revisar las antiguas): si ya trae valores (datos estructurados o texto de CookNest) se usan; si no, los estima Gemini y se guardan."""
+    r = A.datos_nutricion(rid)
+    if not r or r.get("nutricion"): return                                     # ya tiene valores (los de la receta o una estimación anterior): no se pisan
+    n = nutricion_de_texto(r.get("texto_original") or "")                      # recetas migradas de CookNest: sus valores iban en el texto original
+    if not n:
+        if not CLAVE_IA: return
+        if ia_en_pausa(): return
+        A.intento_nutricion(rid, 1)
+        n = _estimar_nutricion(r["titulo"], json.loads(r["ingredientes"] or "[]"), r.get("raciones"))
+        if not n and " 429 " in " %s " % ULTIMO_ERROR: A.intento_nutricion(rid, -1)       # límite de Google: no cuenta como intento
+    if n: A.guardar_nutricion_id(rid, n)
 
 def adaptar(datos):
     """Si la receta viene en otro idioma o con unidades no españolas (tazas, onzas, libras, °F, pulgadas…), la traduce al castellano de España y convierte las medidas al sistema métrico con IA.
@@ -330,7 +376,7 @@ def _importar(url, texto, email):
         elif not datos: datos = None
     nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + og.get("desc", ""))[:20000]}
     if datos:
-        nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen") if datos.get(k)})
+        nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
     nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base else "") or url
     if url and not nuevo.get("autor"): nuevo["autor"] = autor_de(url, pagina)
     if url and nuevo.get("autor"):

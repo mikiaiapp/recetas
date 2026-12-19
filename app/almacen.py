@@ -31,7 +31,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
@@ -221,6 +221,7 @@ def crear(datos, email):
             (esp, url or None, titulo, (datos.get("autor") or "")[:80], datos.get("plataforma") or plataforma(url), (datos.get("imagen") or "")[:500], (datos.get("tiempo") or "")[:200], (datos.get("raciones") or "")[:60],
              json.dumps(list(datos.get("ingredientes") or [])[:80], ensure_ascii=False), json.dumps(list(datos.get("pasos") or [])[:80], ensure_ascii=False), (datos.get("notas") or "")[:2000],
              datos.get("tipo") or "", datos.get("plato") or "", 1 if datos.get("sin_horno") else 0, datos.get("estado") or "guardada", (datos.get("texto_original") or "")[:20000], email, ahora())).lastrowid
+        if datos.get("nutricion"): c.execute("UPDATE recetas SET nutricion=? WHERE id=?", (json.dumps(datos["nutricion"], ensure_ascii=False), rid))
         if datos.get("adaptada"): c.execute("UPDATE recetas SET adaptada=?, original=? WHERE id=?", (str(datos["adaptada"])[:80], json.dumps(datos.get("original") or {}, ensure_ascii=False)[:30000], rid))
         cat = datos.get("categoria") or ("" if (datos.get("tipo") == "dulce" or tipo_de(titulo) == "dulce") else categoria_de(titulo, datos.get("ingredientes")))
         if cat: c.execute("UPDATE recetas SET categoria=? WHERE id=?", (cat, rid))
@@ -548,3 +549,12 @@ def descubrir_actualizar(did, email, campos):
 def guardar_nutricion(rid, email, n):
     if not obtener(rid, email): return False
     con().execute("UPDATE recetas SET nutricion=? WHERE id=?", (json.dumps(n, ensure_ascii=False), rid)); return True
+
+def pendientes_nutricion(n=1):
+    """Recetas con ingredientes y sin valores nutricionales (hasta 3 intentos), las más nuevas primero."""
+    return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (nutricion='' OR nutricion IS NULL) AND COALESCE(nutri_intento,0)<3 AND ingredientes LIKE '%,%' ORDER BY id DESC LIMIT ?", (n,))]
+def datos_nutricion(rid):
+    r = con().execute("SELECT titulo, ingredientes, raciones, texto_original, nutricion FROM recetas WHERE id=?", (rid,)).fetchone()
+    return dict(r) if r else None
+def guardar_nutricion_id(rid, n): con().execute("UPDATE recetas SET nutricion=? WHERE id=?", (json.dumps(n, ensure_ascii=False), rid))
+def intento_nutricion(rid, delta): con().execute("UPDATE recetas SET nutri_intento=MAX(0,COALESCE(nutri_intento,0)+?) WHERE id=?", (delta, rid))

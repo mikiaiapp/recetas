@@ -39,7 +39,7 @@
 | **Navegación simple** | Por defecto ves todas tus recetas (en páginas de 50, con el total real). Tres tarjetas llevan a lo pendiente, a los recetarios y a todo. |
 | **Buscar y filtrar** | Buscador por título, autor o ingrediente y un **embudo** con dos columnas: *plato* (entrantes, primeros, segundos, postres) y *tipo* (salado, dulce, carne, pescado, marisco, verdura, pasta y arroz, legumbres, huevos, sin horno). Las recetas se **etiquetan solas** (con IA o por palabras clave). |
 | **🎲 Sorpréndeme** | Una receta al azar respetando los filtros. |
-| **Valores nutricionales** | En la ficha, un botón calcula con Gemini la **tabla nutricional por ración** (energía, grasas, saturadas, carbohidratos, azúcares, fibra, proteínas y sal) a partir de los ingredientes. Es una **estimación orientativa**, siempre indicada como tal, y se guarda para no recalcularla. |
+| **Valores nutricionales** | Al guardar una receta se completan solos, en segundo plano, los valores **por ración** (energía, grasas y saturadas, carbohidratos y azúcares, fibra, proteínas y sal): si la receta ya los trae (datos estructurados de la web o texto de la app de origen) se guardan tal cual y se indica; si no, los **estima Gemini** a partir de los ingredientes (siempre marcados como estimación orientativa). También se completan las recetas antiguas, poco a poco. La ficha permite recalcularlos con IA. |
 | **Ficha completa** | Foto (guardada en tu servidor: los enlaces de las redes caducan), ingredientes, pasos, notas, el **vídeo original incrustado al final** (Instagram, TikTok, YouTube, Vimeo, Facebook) y botón «Abrir en…» si una plataforma no deja incrustarlo. |
 
 ### 🔥 Descubrir, sin configurar nada
