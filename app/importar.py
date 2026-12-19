@@ -434,9 +434,10 @@ def _importar(url, texto, email):
     nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + (pie or og.get("desc", "")))[:20000]}
     if datos:
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
-    nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base and not base.lower().startswith("http") else "") or ("Receta de " + (A.plataforma(url) or "internet") if url else "Receta")
+    nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base and not base.lower().startswith("http") else "") or ("Receta de %s (%s)" % (A.plataforma(url) or "internet", (re.findall(r"[\w-]{6,}", urllib.parse.urlsplit(url).path) or ["sin título"])[-1][:14]) if url else "Receta")
     if url and not nuevo.get("autor"): nuevo["autor"] = autor_de(url, pagina)
-    if url and nuevo.get("autor"):
+    sitio = bool(re.fullmatch(r"[\w-]+(?:\.[\w-]+)+", str(nuevo.get("autor") or "")))        # el «autor» es solo el dominio (no se pudo leer la publicación): no sirve para detectar duplicados
+    if url and nuevo.get("autor") and not sitio and not nuevo["titulo"].startswith("Receta de "):
         dup = A.receta_misma_fuente(A.espacio(email), nuevo["autor"], nuevo["titulo"])
         if dup:
             r = A.obtener(dup, email); return r, False, "Ya la tenías: «%s» (misma fuente, %s). No la he duplicado." % (r["titulo"], nuevo["autor"])
