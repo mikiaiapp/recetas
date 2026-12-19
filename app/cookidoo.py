@@ -92,7 +92,7 @@ def enviar(receta, cuenta):
         c = MCP(cuenta)
         try:
             c.herramienta("connect_to_cookidoo")
-            esq = c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": ing, "steps": pasos, "servings": _entero(receta.get("raciones"), 4, 1, 99),
+            esq = c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": "\n".join(re.sub(r"\s+", " ", x).strip() for x in ing), "steps": "\n".join(re.sub(r"\s+", " ", x).strip() for x in pasos), "servings": _entero(receta.get("raciones"), 4, 1, 20),
                                                                 "prep_time": max(5, total // 3), "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."})
             c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
             return c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": False}, 180)[:500]
