@@ -214,7 +214,11 @@ def _fotos():
     while True:
         try:
             for rid in A.pendientes_imagen(1): I.localizar_imagen(rid)
-            for did in A.propuestas_sin_foto(1): I.foto_propuesta(did, None)
+            ps = A.propuestas_sin_foto(8)
+            if ps:                                                  # las propuestas de Descubrir sin portada se rellenan de ocho en ocho, en paralelo
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=4) as pool: list(pool.map(lambda d: I.foto_propuesta(d, None), ps))
+                continue
             for rid in A.pendientes_autor(1): I.completar_autor(rid)
         except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
         time.sleep(6)
