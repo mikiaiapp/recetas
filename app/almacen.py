@@ -566,11 +566,15 @@ def leer_foto_descubrir(h):
                 b = open(os.path.join(DIR_IMG_D, f), "rb").read(); return b, _tipo_imagen(b)[1]
     return None, None
 
+def foto_buena(d):
+    """Portada utilizable: guardada en el servidor o miniatura de YouTube (las demás direcciones externas caducan)."""
+    f = d.get("foto") or ""
+    return f.startswith("/dimg/") or "i.ytimg.com" in f
 def propuestas_sin_foto(n=1):
     out = []
     for r in con().execute("SELECT id, espacio, datos FROM descubrir ORDER BY id DESC"):
         d = json.loads(r["datos"])
-        if not d.get("foto") and (d.get("foto_int") or 0) < 2: out.append(r["id"])
+        if not foto_buena(d) and (d.get("foto_n") or 0) < 3: out.append(r["id"])
         if len(out) >= n: break
     return out
 def reabrir_fotos():

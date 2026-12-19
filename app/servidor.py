@@ -99,7 +99,7 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
                 b, ct = A.leer_imagen(rid)
                 return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
-            if ruta == "/api/estado": return self._json({"ok": True, "atajo_desactualizado": A.atajo_desactualizado(e), "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else "", "datos": _datos_info()})
+            if ruta == "/api/estado": return self._json({"ok": True, "atajo_desactualizado": A.atajo_desactualizado(e), "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else "", "datos": _datos_info(), "propuestas_sin_portada": len(A.propuestas_sin_foto(1000))})
             if ruta == "/api/fuentes": return self._json({"ok": True, "fuentes": A.fuentes(e)})
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})

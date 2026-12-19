@@ -76,14 +76,15 @@ def foto_propuesta(did, esp):
     r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
     if not r: return False
     d = json.loads(r["datos"])
-    if d.get("foto") or (d.get("foto_int") or 0) >= 2: return bool(d.get("foto"))
-    d["foto_int"] = (d.get("foto_int") or 0) + 1; f = ""
+    if A.foto_buena(d) or (d.get("foto_n") or 0) >= 3: return A.foto_buena(d)
+    d["foto_n"] = (d.get("foto_n") or 0) + 1; f = ""
     for c in candidatos_foto(d.get("url") or ""):
         b = descargar_bytes(c)
         if b and len(b) > 3000:
             h = A.guardar_foto_descubrir((d.get("url") or d.get("id") or "") + "#p", b)
             if h: f = "/dimg/" + h; break
     if f: d["foto"] = f
+    else: print("[recetas] sin portada para", (d.get("url") or "")[:60], "candidatos:", len(candidatos_foto(d.get("url") or "")) if False else "-", flush=True)
     A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d, ensure_ascii=False), did)); return bool(f)
 
 def localizar_imagen(rid):
