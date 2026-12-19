@@ -630,11 +630,7 @@ def _en_pasos(txt):
     return [x[:600] for x in pasos][:40]
 def lista_valida(ing, pasos):
     """Rechaza lo que no es una receta escrita: listas de palabras clave («pizza | papa | …»), hashtags o frases sueltas del título."""
-    todo = list(ing) + list(pasos)
-    if any(x.count("|") >= 2 or x.count("#") >= 2 for x in todo): return False
-    if len(ing) < 2 or not pasos: return False
-    if sum(1 for x in ing if len(x) > 110) > len(ing) // 2: return False
-    return True
+    return A.lista_valida(ing, pasos)
 def extraer_basico(texto):
     """(ingredientes, pasos) si el texto trae una sección «Ingredientes» y otra de preparación con contenido; si no, None. No inventa nada: solo recorta lo que está escrito."""
     texto = html.unescape(texto or "").replace("\r", "")

@@ -250,6 +250,8 @@ def main():
         print("Recetas: faltan APP_URL o JWT_SECRET (o ALLOWED_EMAILS con el registro cerrado). Defínelas en las variables del stack. No arranco.", flush=True); sys.exit(1)
     A.con(); puerto = int(os.environ.get("PORT") or 8080)
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
+    try: print("[recetas] propuestas de Descubrir sin receta marcadas como descartadas:", A.depurar_descubrir(), flush=True)
+    except Exception as x: print("[recetas] depurar:", type(x).__name__, flush=True)
     import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start(); threading.Thread(target=_nutriciones, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 

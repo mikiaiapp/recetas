@@ -425,7 +425,24 @@ def fuente_alta(email, url, feed, nombre):
 def fuente_baja(email, fid): con().execute("DELETE FROM fuentes WHERE id=? AND espacio=?", (fid, espacio(email)))
 def vista(esp, clave): return bool(con().execute("SELECT 1 FROM vistas WHERE espacio=? AND clave=?", (esp, clave)).fetchone() or con().execute("SELECT 1 FROM recetas WHERE espacio=? AND url=?", (esp, normalizar_url(clave))).fetchone())
 def marcar_vista(esp, clave): con().execute("INSERT OR IGNORE INTO vistas VALUES(?,?)", (esp, clave))
+def lista_valida(ing, pasos):
+    """Una propuesta solo vale con receta escrita: al menos 2 ingredientes y 1 paso, sin listas de palabras clave («a | b | c») ni hashtags."""
+    ing, pasos = list(ing or []), list(pasos or [])
+    if len(ing) < 2 or not pasos: return False
+    if any(str(x).count("|") >= 2 or str(x).count("#") >= 2 for x in ing + pasos): return False
+    return sum(1 for x in ing if len(str(x)) > 110) <= len(ing) // 2
+def depurar_descubrir():
+    """Marca como descartadas (no borra) las propuestas de Descubrir sin ingredientes y pasos válidos. Idempotente; devuelve cuántas ha marcado."""
+    c = con(); esps = [r[0] for r in c.execute("SELECT id FROM espacios")]; n = 0
+    for r in c.execute("SELECT id, espacio, datos FROM descubrir").fetchall():
+        try: d = json.loads(r["datos"])
+        except Exception: d = {}
+        if lista_valida(d.get("ing"), d.get("steps")): continue
+        for e in ([r["espacio"]] if r["espacio"] is not None else esps):
+            if c.execute("INSERT OR IGNORE INTO descartadas VALUES(?,?)", (e, r["id"])).rowcount: n += 1
+    return n
 def descubrir_nuevo(esp, clave, datos):
+    if not lista_valida(datos.get("ing"), datos.get("steps")): return False
     con().execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda, espacio) VALUES(?,?,?,?)", (clave, json.dumps(datos, ensure_ascii=False), time.strftime("%Y-%m-%d"), esp))
 
 def receta_misma_fuente(esp, autor, titulo):
