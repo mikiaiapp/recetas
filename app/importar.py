@@ -259,6 +259,26 @@ def necesita_adaptar(titulo, ingredientes, pasos):
     palabras = re.findall(r"[a-záéíóúñü]+", txt.lower()); es = sum(1 for w in palabras if w in ES); en = sum(1 for w in palabras if w in EN)
     return (en > es and en >= 3), bool(IMPERIAL.search(txt))
 
+CAMPOS_NUTRI = {"kcal": (20, 3500), "grasas": (0, 250), "saturadas": (0, 120), "carbohidratos": (0, 450), "azucares": (0, 300), "fibra": (0, 100), "proteinas": (0, 250), "sal": (0, 30)}
+def calcular_nutricion(rid, email):
+    """Valores nutricionales POR RACIÓN estimados por Gemini a partir de los ingredientes (y las raciones, si constan). Orientativo. Devuelve el diccionario guardado o None."""
+    r = A.obtener(rid, email)
+    if not r or not CLAVE_IA or len(r.get("ingredientes") or []) < 2: return None
+    d = _gemini("Eres nutricionista. Estima los valores nutricionales POR RACIÓN de esta receta a partir de sus ingredientes y cantidades (tabla de composición de alimentos típica). "
+                "Raciones: %s. Si no se indican, estima las raciones razonables y devuélvelas. Si falta alguna cantidad, supón una cantidad habitual. Responde solo JSON con números (sin unidades): "
+                "raciones (entero), kcal, grasas (g), saturadas (g), carbohidratos (g), azucares (g), fibra (g), proteinas (g), sal (g).\n\nReceta: %s\nIngredientes:\n- %s" % (r.get("raciones") or "no consta", r["titulo"], "\n- ".join(r["ingredientes"])[:4000]))
+    if not d: return None
+    n = {}
+    for k, (lo, hi) in CAMPOS_NUTRI.items():
+        try: v = float(str(d.get(k)).replace(",", "."))
+        except (TypeError, ValueError): return None
+        if not lo <= v <= hi: return None
+        n[k] = round(v, 1)
+    try: n["raciones"] = max(1, min(40, int(float(d.get("raciones") or 4))))
+    except (TypeError, ValueError): n["raciones"] = 4
+    n["estimado"] = True; n["fecha"] = time.strftime("%Y-%m-%d")
+    A.guardar_nutricion(rid, email, n); return n
+
 def adaptar(datos):
     """Si la receta viene en otro idioma o con unidades no españolas (tazas, onzas, libras, °F, pulgadas…), la traduce al castellano de España y convierte las medidas al sistema métrico con IA.
     Devuelve (datos, cambiado). Sin clave de IA, o si algo falla, devuelve los datos tal cual. Nunca cambia el número de ingredientes ni de pasos."""

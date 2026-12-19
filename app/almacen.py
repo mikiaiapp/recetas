@@ -31,7 +31,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
@@ -204,7 +204,7 @@ def tipo_de(titulo, ingredientes=()):
     t = _n(titulo)
     return "dulce" if any(k in t for k in DULCES) else "salado"
 def _fila(r, c=None):
-    d = dict(r); d["original"] = json.loads(d.get("original") or "null"); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
+    d = dict(r); d["original"] = json.loads(d.get("original") or "null"); d["nutricion"] = json.loads(d.get("nutricion") or "null"); d["ingredientes"] = json.loads(d.get("ingredientes") or "[]"); d["pasos"] = json.loads(d.get("pasos") or "[]"); d["sin_horno"] = bool(d["sin_horno"])
     d.pop("texto_original", None)
     d["recetarios"] = [x["recetario_id"] for x in con().execute("SELECT recetario_id FROM recetario_receta WHERE receta_id=?", (d["id"],))]
     return d
@@ -265,7 +265,7 @@ def listar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, esta
     base, a = _filtro(email, q, recetario, tipo, plato, sin_horno, estado, categoria)
     out = []
     for r in con().execute("SELECT DISTINCT r.*" + base + " ORDER BY r.id DESC LIMIT ? OFFSET ?", a + [limite, int(desde)]):
-        d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); d.pop("original", None); out.append(d)
+        d = _fila(r); d["ingredientes"] = d["ingredientes"][:0]; d["n_ing"] = len(json.loads(r["ingredientes"] or "[]")); d.pop("pasos"); d.pop("original", None); d.pop("nutricion", None); out.append(d)
     return out
 
 def contar(email, q="", recetario=None, tipo="", plato="", sin_horno=False, estado="", categoria=""):
@@ -544,3 +544,7 @@ def descubrir_actualizar(did, email, campos):
     d = descubrir_datos(did, email)
     if d is None: return False
     d.update(campos); con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d, ensure_ascii=False), did)); return True
+
+def guardar_nutricion(rid, email, n):
+    if not obtener(rid, email): return False
+    con().execute("UPDATE recetas SET nutricion=? WHERE id=?", (json.dumps(n, ensure_ascii=False), rid)); return True

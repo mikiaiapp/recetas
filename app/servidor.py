@@ -91,7 +91,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
-                return self._json({"ok": True, "receta": r}) if r else self._err("no existe", 404)
+                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA)}) if r else self._err("no existe", 404)
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
@@ -146,6 +146,9 @@ class H(BaseHTTPRequestHandler):
         e = self._auth(permitir_token=(ruta in ("/api/importar", "/api/ping", "/api/recetarios/nombres")))
         if not e: return
         try:
+            if ruta.startswith("/api/receta/") and ruta.endswith("/nutricion"):
+                rid = int(ruta.split("/")[3]); n = I.calcular_nutricion(rid, e)
+                return self._json({"ok": True, "nutricion": n}) if n else self._err("No he podido estimar los valores (hace falta la IA y una lista de ingredientes).")
             if ruta == "/api/ia/probar":
                 ok, det = I.probar_ia(); return self._json({"ok": True, "funciona": ok, "detalle": det})
             if ruta == "/api/ping": return self._json({"ok": True, "usuario": e})
