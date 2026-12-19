@@ -107,7 +107,7 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
             if ruta == "/api/cookidoo":
                 cu = A.cuenta_cookidoo(e)
-                return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": cu["pais"], "idioma": cu["idioma"]} if cu else None),
+                return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu)} if cu else None),
                                    "recetarios": [{"id": x["id"], "nombre": x["nombre"], "ruta": x["ruta"], "nivel": x["nivel"], "thermomix": bool(x.get("thermomix"))} for x in A.recetarios(e) if x["generico"]]})
             if ruta == "/api/usuarios":
                 m = A.miembros(e); us = U.leer(); inv = U.invitados()
@@ -193,6 +193,7 @@ class H(BaseHTTPRequestHandler):
                     if not cu or cu["email"] != ce: raise ValueError("indica la contraseña")
                     cl = CK.descifrar(cu["clave"])
                 nueva = {"email": ce, "clave": cl, "pais": str(b.get("pais") or "es"), "idioma": str(b.get("idioma") or "es")}
+                nueva["pais"], nueva["idioma"] = CK._pais(nueva), CK._idioma(nueva)
                 if CK.disponible():
                     try: CK.probar(nueva)
                     except RuntimeError as x: return self._err("No he podido entrar en Cookidoo: " + str(x)[:150], 400)

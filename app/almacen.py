@@ -40,6 +40,7 @@ def con():
             except sqlite3.OperationalError: pass
         for tabla in ("descubrir", "descartadas", "vistas", "fuentes"):       # Descubrir pasa de espacio a usuario: lo que había va a su dueño (o al primer miembro)
             _C.execute("UPDATE %s SET espacio='u:'||COALESCE((SELECT usuario FROM miembros WHERE espacio=%s.espacio AND rol='dueno' LIMIT 1),(SELECT usuario FROM miembros WHERE espacio=%s.espacio LIMIT 1)) WHERE typeof(espacio)='integer' AND EXISTS(SELECT 1 FROM miembros WHERE espacio=%s.espacio)" % (tabla, tabla, tabla, tabla))
+        _C.execute("UPDATE cookidoo_cuentas SET idioma=lower(idioma)||'-'||upper(pais) WHERE instr(idioma,'-')=0")         # el idioma de Cookidoo lleva región (es-ES)
         _C.execute("UPDATE recetas SET cookidoo='' WHERE cookidoo<>'' AND cookidoo<'2026-12-19 18:40'")      # los envíos anteriores a esta fecha se dieron por buenos sin serlo
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
