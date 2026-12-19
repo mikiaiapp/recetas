@@ -72,20 +72,32 @@ def candidatos_foto(url):
     return out
 
 def foto_propuesta(did, esp):
-    """Busca portada para una propuesta de Descubrir que no la tiene y la guarda en el servidor. Hasta 2 intentos (campo foto_int). Devuelve True si la ha puesto."""
-    r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
-    if not r: return False
-    d = json.loads(r["datos"])
-    if A.foto_buena(d) or (d.get("foto_n") or 0) >= 3: return A.foto_buena(d)
-    d["foto_n"] = (d.get("foto_n") or 0) + 1; f = ""
-    for c in candidatos_foto(d.get("url") or ""):
-        b = descargar_bytes(c)
-        if b and len(b) > 3000:
-            h = A.guardar_foto_descubrir((d.get("url") or d.get("id") or "") + "#p", b)
-            if h: f = "/dimg/" + h; break
-    if f: d["foto"] = f
-    else: print("[recetas] sin portada para", (d.get("url") or "")[:60], "candidatos:", len(candidatos_foto(d.get("url") or "")) if False else "-", flush=True)
-    A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d, ensure_ascii=False), did)); return bool(f)
+    """Busca portada para una propuesta de Descubrir que no la tiene y la guarda en el servidor. Hasta 3 intentos (campo foto_n, que se anota siempre). Devuelve True si la ha puesto.
+    La base de datos solo se toca con el cerrojo (hay varios hilos); la red, sin él."""
+    with A.CERROJO:
+        r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
+        if not r: return False
+        d = json.loads(r["datos"])
+        if A.foto_buena(d) or (d.get("foto_n") or 0) >= 3: return A.foto_buena(d)
+        n = (d.get("foto_n") or 0) + 1
+        A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps({**d, "foto_n": n}, ensure_ascii=False), did))      # el intento se anota ya: si algo falla no se repite sin fin
+    url = d.get("url") or ""
+    if not url and re.fullmatch(r"[\w-]{8,15}", str(d.get("id") or "")): url = "https://www.instagram.com/reel/%s/" % d["id"]
+    f = ""; motivo = "sin candidatos"
+    try:
+        for c in candidatos_foto(url):
+            motivo = "imagen no descargable"
+            b = descargar_bytes(c)
+            if b and len(b) > 3000:
+                with A.CERROJO: h = A.guardar_foto_descubrir(url + "#p", b)
+                if h: f = "/dimg/" + h; break
+    except Exception as x: motivo = type(x).__name__ + " " + str(x)[:60]
+    if f:
+        with A.CERROJO:
+            r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
+            if r: d2 = json.loads(r["datos"]); d2["foto"] = f; A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d2, ensure_ascii=False), did))
+    else: print("[recetas] portada: %s (intento %d) %s" % (url[:60] or "propuesta %s sin enlace" % did, n, motivo), flush=True)
+    return bool(f)
 
 def localizar_imagen(rid):
     """Guarda en el servidor la foto de la receta (la suya o la og:image de la página de origen). Una sola vez por receta."""
