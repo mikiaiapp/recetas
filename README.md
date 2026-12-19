@@ -142,6 +142,10 @@ No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
 
 **Datos y copias:** todo (base SQLite, usuarios y fotos) vive en la carpeta indicada en `RECETAS_DATOS`. Haz copia de esa carpeta y lo tienes todo. *Ajustes* muestra de dónde está leyendo la app (carpeta o volumen de Docker), el tamaño de la base y el número de fotos.
 
+## 🎨 Diseño
+
+Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiquetas en verde lima, tarjetas rectas con la foto grande y fichas en **bloques plegables** (ingredientes en cuadrícula, preparación, valores nutricionales). Iconos de línea en lugar de emojis (los emojis de los textos de las publicaciones no se muestran) y modo oscuro automático.
+
 ## 🛠️ Para curiosos
 
 - **Python 3.12** con la biblioteca estándar (más `webauthn` para las claves de acceso), **SQLite** y una sola página HTML sin dependencias ni *build*.

@@ -9,7 +9,7 @@ import usuarios as U, almacen as A, importar as I
 AQUI = os.path.dirname(os.path.abspath(__file__))
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
-              "display": "standalone", "background_color": "#eef3f9", "theme_color": "#12345a",
+              "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
               "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
 
 def _campo(d, *claves):
@@ -92,8 +92,6 @@ class H(BaseHTTPRequestHandler):
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
                 return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA)}) if r else self._err("no existe", 404)
-            if ruta == "/propuestas-estetica":
-                return self._resp(200, leer("propuestas_estetica.html"), "text/html; charset=utf-8")
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):

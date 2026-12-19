@@ -124,16 +124,16 @@ def correo(to, asunto, texto, html_): threading.Thread(target=_enviar, args=(to,
 
 # ------------------------------------------------------------------ páginas
 SW_PK = (PK.JS + PK.INTERRUPTOR_2FA + PK.INTERRUPTOR_2FA_JS) if PK.DISPONIBLE else ""   # «Entrar con Face ID / huella la próxima vez»
-CSS = '''*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#0b1b33,#1e3a5f);font-family:-apple-system,system-ui,sans-serif;color:#0b1b33}
-.t{background:#fff;border-radius:22px;padding:2rem 1.6rem;width:min(92vw,380px);box-shadow:0 20px 50px rgba(0,0,0,.4);text-align:center}
-img.l{width:76px;height:76px;border-radius:18px}h1{font-size:1.25rem;margin:.7rem 0 1rem}p{color:#475569;font-size:.92rem;line-height:1.4}
-input[type=text],input[type=password],input[type=email]{width:100%;font:inherit;font-size:1rem;padding:.75rem .9rem;border:1px solid #cbd5e1;border-radius:12px;margin-bottom:.7rem}
-label.c{display:flex;gap:.55rem;align-items:center;text-align:left;font-size:.92rem;color:#334155;margin:.3rem 0 1rem}label.c input{width:20px;height:20px}
-button{width:100%;font:inherit;font-weight:600;font-size:1rem;padding:.8rem;border:none;border-radius:12px;background:#2563eb;color:#fff}
-.e{color:#b91c1c;font-size:.9rem;margin-bottom:.8rem}.o{color:#15803d;font-size:.9rem;margin-bottom:.8rem}a{color:#2563eb}.v{display:flex;justify-content:space-between;margin-top:1rem;font-size:.88rem}
-code{background:#f1f5f9;padding:.15rem .4rem;border-radius:6px;font-size:.85rem;word-break:break-all}'''
+CSS = '''*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f1e7;font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;color:#1a1a1a}
+.t{background:#fff;border:1px solid #ddd5c4;border-radius:6px;padding:2rem 1.5rem;width:min(92vw,380px);text-align:center}
+img.l{width:64px;height:64px;border-radius:12px}h1{font-family:'Arial Black','Helvetica Neue',Arial,sans-serif;text-transform:uppercase;font-size:1.15rem;letter-spacing:-.01em;margin:.8rem 0 1rem}p{color:#5d5a52;font-size:.92rem;line-height:1.4}
+input[type=text],input[type=password],input[type=email]{width:100%;font:inherit;font-size:1rem;padding:.75rem .9rem;border:1px solid #ddd5c4;border-radius:4px;margin-bottom:.7rem;background:#fff}
+label.c{display:flex;gap:.55rem;align-items:center;text-align:left;font-size:.92rem;color:#3a3832;margin:.3rem 0 1rem}label.c input{width:20px;height:20px}
+button{width:100%;font:inherit;font-weight:700;font-size:1rem;padding:.8rem;border:none;border-radius:4px;background:#1a1a1a;color:#fff}
+.e{color:#b3261e;font-size:.9rem;margin-bottom:.8rem}.o{color:#2e7d32;font-size:.9rem;margin-bottom:.8rem}a{color:#1a1a1a;font-weight:600}.v{display:flex;justify-content:space-between;margin-top:1rem;font-size:.88rem}
+code{background:#eee8da;padding:.15rem .4rem;border-radius:3px;font-size:.85rem;word-break:break-all}'''
 def pagina(titulo, cuerpo, extra_head=""):
-    return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
+    return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f1e7"><meta name="robots" content="noindex,nofollow">'
             f'<link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>{html.escape(titulo)}</title><link rel="manifest" href="/manifest.webmanifest"><style>{CSS}{PK.CSS}</style>{extra_head}</head><body><div class="t"><img class="l" src="/icon.png" alt="">'
             f'<h1>{html.escape(titulo)}</h1>{cuerpo}</div></body></html>')
 def _msg(tipo, t): return f'<div class="{tipo}">{html.escape(t)}</div>' if t else ""

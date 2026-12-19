@@ -140,7 +140,7 @@ def manejar(U, h, metodo, ruta):
 # ------------------------------------------------------------------ interfaz (HTML + JS comunes a las dos apps)
 CSS = '''.pk-btn{display:flex;align-items:center;justify-content:center;gap:.5rem;margin-bottom:.8rem}.pk-btn:disabled,.pk-btn.pk-off{opacity:.4;cursor:not-allowed;filter:grayscale(1)}
 .pk-status{font-size:.82rem;color:#64748b;min-height:1.1em;margin:-.3rem 0 .8rem}.pk-hide{display:none!important}
-.pk-row{display:flex;align-items:center;justify-content:space-between;gap:.8rem;text-align:left;padding:.7rem .8rem;margin:.6rem 0;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:12px;font-size:.9rem}
+.pk-row{display:flex;align-items:center;justify-content:space-between;gap:.8rem;text-align:left;padding:.7rem .8rem;margin:.6rem 0;background:#f6f1e7;border:1px solid #ddd5c4;border-radius:4px;font-size:.9rem}
 .pk-row small{color:#64748b}.pk-row input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:46px!important;height:26px;padding:0;margin:0;border-radius:13px;background:#94a3b8;position:relative;cursor:pointer;transition:background .15s}
 .pk-row input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}.pk-row input[type=checkbox]:checked{background:#10b981}.pk-row input[type=checkbox]:checked::after{transform:translateX(20px)}
 .pk-del{width:auto!important;background:none!important;color:#b91c1c!important;padding:.2rem .5rem!important;font-size:1.1rem}'''
@@ -182,7 +182,7 @@ window.PK=(function(){
 </script>'''
 
 # Botón + estado en la pantalla de acceso (antes del formulario) y su guion
-LOGIN_BLOQUE = '<div id="pk-box" class="pk-hide"><button type="button" class="pk-btn" id="pk-btn">🔑 Entrar con Face ID / huella</button><p class="pk-status" id="pk-status"></p></div>'
+LOGIN_BLOQUE = '<div id="pk-box" class="pk-hide"><button type="button" class="pk-btn" id="pk-btn">Entrar con Face ID / huella</button><p class="pk-status" id="pk-status"></p></div>'
 LOGIN_JS = r'''<script>(function(){var b=document.getElementById("pk-btn"),box=document.getElementById("pk-box"),st=document.getElementById("pk-status");
  if(!window.PK||!PK.sup()||!%(ON)s)return;box.classList.remove("pk-hide");var next=%(NEXT)s;function est(t){st.textContent=t||""}var prep=null;
  function preparar(){return PK.prepLogin().then(function(p){p.t=Date.now();prep=p}).catch(function(){prep=null})}
@@ -209,7 +209,7 @@ def _pagina_oferta(U, h):
     if not U.sesion(h): U._ir(h, "/login"); return True
     nxt = U._nxt(urllib.parse.parse_qs(h.path.partition("?")[2]).get("next", ["/"])[0])
     cuerpo = (JS + '<p>Pulsa el botón y confirma con Face ID: la próxima vez entrarás directamente, sin usuario, contraseña ni código.</p>'
-              '<button type="button" id="pk-on" disabled>🔑 Activar Face ID / huella</button><p class="e" id="pk-err"></p>'
+              '<button type="button" id="pk-on" disabled>Activar Face ID / huella</button><p class="e" id="pk-err"></p>'
               '<div class="v"><a href="' + __import__("html").escape(nxt) + '">Ahora no</a></div>'
               '<script>(function(){var next=' + json.dumps(nxt) + ',b=document.getElementById("pk-on"),e=document.getElementById("pk-err");'
               'if(!window.PK||!PK.sup()||PK.has()){location.replace(next);return}var prep=null;'
@@ -234,7 +234,7 @@ def cuenta_html():
    var mia=id?l.filter(function(p){return p.id===id})[0]:PK.has()?l.filter(function(p){return p.name===base||(p.name||"").indexOf(base+" (")===0})[0]:null;
    sw.checked=!!mia;est.textContent=mia?"Activado":"Desactivado";sw.onchange=function(){alternar(l,mia,base)};
    var o=l.filter(function(p){return !mia||p.id!==mia.id});
-   otros.innerHTML=o.length?'<p><b>Otros dispositivos</b></p>'+o.map(function(p){return'<div class="pk-row"><span>'+esc(p.name)+'<br><small>Creada el '+f(p.createdAt)+(p.lastUsed?' · usada el '+f(p.lastUsed):'')+'</small></span><button type="button" class="pk-del" data-id="'+esc(p.id)+'" aria-label="Eliminar clave">🗑</button></div>'}).join(""):"";
+   otros.innerHTML=o.length?'<p><b>Otros dispositivos</b></p>'+o.map(function(p){return'<div class="pk-row"><span>'+esc(p.name)+'<br><small>Creada el '+f(p.createdAt)+(p.lastUsed?' · usada el '+f(p.lastUsed):'')+'</small></span><button type="button" class="pk-del" data-id="'+esc(p.id)+'" aria-label="Eliminar clave">Eliminar</button></div>'}).join(""):"";
    Array.prototype.forEach.call(otros.querySelectorAll(".pk-del"),function(b){b.onclick=function(){if(confirm("¿Eliminar la clave de acceso? Con ella ya no podrás entrar con Face ID o huella.")){PK.api("DELETE","/"+encodeURIComponent(b.dataset.id)).then(cargar).catch(function(e){er.textContent=e.message})}}})
   }).catch(function(e){er.textContent=e.message})}
  function alternar(l,mia,base){sw.disabled=true;er.textContent="";ok.textContent="";var p;
