@@ -72,15 +72,15 @@ def candidatos_foto(url):
     return out
 
 def foto_propuesta(did, esp):
-    """Busca portada para una propuesta de Descubrir que no la tiene y la guarda en el servidor. Hasta 3 intentos (campo foto_n, que se anota siempre). Devuelve True si la ha puesto.
+    """Busca portada para una propuesta de Descubrir que no la tiene y la guarda en el servidor. Hasta 3 intentos (campo foto_t, que se anota siempre). Devuelve True si la ha puesto.
     La base de datos solo se toca con el cerrojo (hay varios hilos); la red, sin él."""
     with A.CERROJO:
         r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
         if not r: return False
         d = json.loads(r["datos"])
-        if A.foto_buena(d) or (d.get("foto_n") or 0) >= 3: return A.foto_buena(d)
-        n = (d.get("foto_n") or 0) + 1
-        A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps({**d, "foto_n": n}, ensure_ascii=False), did))      # el intento se anota ya: si algo falla no se repite sin fin
+        if A.foto_buena(d) or (d.get("foto_t") or 0) >= 3: return A.foto_buena(d)
+        n = (d.get("foto_t") or 0) + 1
+        A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps({**d, "foto_t": n}, ensure_ascii=False), did))      # el intento se anota ya: si algo falla no se repite sin fin
     url = d.get("url") or ""
     if not url and re.fullmatch(r"[\w-]{8,15}", str(d.get("id") or "")): url = "https://www.instagram.com/reel/%s/" % d["id"]
     f = ""; motivo = "sin candidatos"

@@ -574,7 +574,7 @@ def propuestas_sin_foto(n=1):
     out = []
     for r in con().execute("SELECT id, espacio, datos FROM descubrir ORDER BY id DESC"):
         d = json.loads(r["datos"])
-        if not foto_buena(d) and (d.get("foto_n") or 0) < 3: out.append(r["id"])
+        if not foto_buena(d) and (d.get("foto_t") or 0) < 3: out.append(r["id"])
         if len(out) >= n: break
     return out
 def reabrir_fotos():
