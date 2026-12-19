@@ -107,13 +107,14 @@ def enviar(receta, cuenta):
     if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
     ing = [str(x) for x in receta.get("ingredientes") or []]; pasos = [str(x) for x in receta.get("pasos") or []]
     if not ing or not pasos: raise RuntimeError("la receta necesita ingredientes y pasos")
-    total = _minutos(receta.get("tiempo"), 45)
+    total = _minutos(receta.get("tiempo"), 60)
+    if not 10 <= total <= 1440: total = 60                      # tiempos raros del texto: se usan los valores habituales del conector
     with CERROJO:
         c = MCP(cuenta)
         try:
             _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo (país %s, idioma %s)" % (_pais(cuenta), _idioma(cuenta)))
             crudo = _exige(c.herramienta("generate_recipe_structure", {"name": _limpio(receta["titulo"], 100) or "Receta", "ingredients": "\n".join(filter(None, (_limpio(x, 150) for x in ing))),
-                           "steps": "\n".join(filter(None, (_limpio(x, 500) for x in pasos))), "servings": _entero(receta.get("raciones"), 4, 1, 20), "prep_time": max(5, total // 3),
+                           "steps": "\n".join(filter(None, (_limpio(x, 500) for x in pasos))), "servings": _entero(receta.get("raciones"), 4, 1, 20) if re.search(r"\d", str(receta.get("raciones") or "")) else 4, "prep_time": min(total, max(5, total // 3)),
                            "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."}), "validated successfully", "Cookidoo no acepta la receta")
             esq = crudo[crudo.index("{"):crudo.rindex("}") + 1]                       # el conector rodea el JSON con frases: se pasa solo el JSON
             previa = c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
