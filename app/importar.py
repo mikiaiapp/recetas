@@ -395,6 +395,8 @@ def pie_tiktok(url, pagina):
 def _importar(url, texto, email):
     """Devuelve (receta, nueva, mensaje)."""
     url = A.normalizar_url(url)
+    if url and re.match(r"https?://(?:vm|vt)\.tiktok\.com/|https?://(?:www\.)?(?:tiktok\.com/t/|instagram\.com/share/|facebook\.com/share/|fb\.watch/)", url, re.I):
+        fin = A.normalizar_url(_destino_final(url) or ""); url = fin or url           # enlaces cortos de compartir: se usa la dirección real de la publicación
     if not url and not (texto or "").strip(): raise ValueError("falta el enlace o el texto")
     if url and es_interna(url): raise ValueError("enlace no permitido")
     if url:
@@ -416,7 +418,7 @@ def _importar(url, texto, email):
     nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + (pie or og.get("desc", "")))[:20000]}
     if datos:
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
-    nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base else "") or url
+    nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base and not base.lower().startswith("http") else "") or ("Receta de " + (A.plataforma(url) or "internet") if url else "Receta")
     if url and not nuevo.get("autor"): nuevo["autor"] = autor_de(url, pagina)
     if url and nuevo.get("autor"):
         dup = A.receta_misma_fuente(A.espacio(email), nuevo["autor"], nuevo["titulo"])
