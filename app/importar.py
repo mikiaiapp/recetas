@@ -357,6 +357,18 @@ def traducir_receta(rid):
     else: c.execute("UPDATE recetas SET trad_intento=COALESCE(trad_intento,0)+1 WHERE id=?", (rid,))          # fallo de la IA: hasta 2 intentos más (al llegar a 3 no se vuelve a mirar)
     if not ok and (c.execute("SELECT trad_intento FROM recetas WHERE id=?", (rid,)).fetchone()[0] or 0) >= 3: A.marcar_traduccion(rid, 9)
 
+def pie_tiktok(url, pagina):
+    """Descripción (pie) de un vídeo de TikTok: de los datos de la página o, si no, del título de oEmbed; es donde suelen venir los ingredientes."""
+    m = re.search(r'"desc":"((?:[^"\\]|\\.)*)"', pagina or "")
+    if m:
+        try: t = json.loads('"' + m.group(1) + '"')
+        except Exception: t = ""
+        if len(t) > 20: return t
+    try:
+        d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(url, safe=""), headers={"User-Agent": UA}), timeout=12))
+        return d.get("title") or ""
+    except Exception: return ""
+
 def _importar(url, texto, email):
     """Devuelve (receta, nueva, mensaje)."""
     url = A.normalizar_url(url)
@@ -369,12 +381,16 @@ def _importar(url, texto, email):
     datos = json_ld(pagina) if pagina else None
     og = {"titulo": titulo_post(pagina, url) or _meta(pagina, "og:title") or _meta(pagina, "twitter:title"), "desc": _meta(pagina, "og:description") or _meta(pagina, "description"), "imagen": _meta(pagina, "og:image")} if pagina else {}
     base = (texto or "").strip()
+    pie = pie_tiktok(url, pagina) if "tiktok.com" in (url or "").lower() else ""
     if not (datos and datos["ingredientes"] and datos["pasos"]):
-        fuente = "\n".join(x for x in (base, og.get("titulo"), og.get("desc")) if x)
+        fuente = "\n".join(x for x in (base, og.get("titulo"), pie, og.get("desc")) if x)
         res = ia(fuente, url) if len(fuente) > 40 else None
         if res and res.get("ingredientes") and res.get("pasos"): datos = {**(datos or {}), **{k: v for k, v in res.items() if v not in (None, "", [])}}
-        elif not datos: datos = None
-    nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + og.get("desc", ""))[:20000]}
+        else:
+            b = extraer_basico(fuente)                       # sin IA o sin resultado: «Ingredientes … Preparación …» tal como están escritos
+            if b: ds, _ = adaptar({"titulo": og.get("titulo") or "", "ingredientes": b[0], "pasos": b[1]}); datos = {**(datos or {}), "ingredientes": ds["ingredientes"], "pasos": ds["pasos"]}
+            elif not datos: datos = None
+    nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + (pie or og.get("desc", "")))[:20000]}
     if datos:
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
     nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base else "") or url

@@ -119,8 +119,9 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
 6. «Obtener diccionario de» el contenido de la URL.
 7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
 8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
+9. «Obtener valor del diccionario» (del paso 6) con la clave «abrir»; si existe, «Abrir URL» con ese valor para ver la receta guardada.
 
-No pidas más confirmaciones, no abras otras apps y no añadas más acciones.
+No pidas más confirmaciones y no añadas más acciones.
 ```
 
 </details>

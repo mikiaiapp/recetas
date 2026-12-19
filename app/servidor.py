@@ -161,7 +161,7 @@ class H(BaseHTTPRequestHandler):
                 url = url.split()[0] if url else ""
                 if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «texto» debe ser la variable «Texto» (la entrada compartida)." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
                 r, nueva, msg = I.importar(url, texto, e, d.get("recetario") or "")
-                return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"]})
+                return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"], "abrir": (U.URL or "") + "/?receta=%s" % r["id"]})
             if ruta == "/api/migrar":
                 it = self._cuerpo(maximo=3_000_000).get("recetas")
                 if not isinstance(it, list) or not 0 < len(it) <= 100: return self._err("envía entre 1 y 100 recetas por llamada")
