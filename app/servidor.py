@@ -92,6 +92,8 @@ class H(BaseHTTPRequestHandler):
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
                 return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA)}) if r else self._err("no existe", 404)
+            if ruta == "/propuestas-estetica":
+                return self._resp(200, leer("propuestas_estetica.html"), "text/html; charset=utf-8")
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
