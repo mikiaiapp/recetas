@@ -51,6 +51,41 @@ def descargar_bytes(u, maximo=4_000_000):
         d = r.read(maximo + 1); return d if len(d) <= maximo else b""
     except Exception: return b""
 
+def candidatos_foto(url):
+    """Direcciones de la portada del vídeo de una publicación, de la mejor a la peor: YouTube (miniaturas), TikTok (oEmbed y página), Instagram (página de inserción y og:image)."""
+    u = url or ""; out = []
+    m = re.search(r"(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{6,})", u, re.I)
+    if m: out += ["https://i.ytimg.com/vi/%s/%s.jpg" % (m.group(1), n) for n in ("maxresdefault", "hqdefault")]
+    if "tiktok.com" in u.lower():
+        try:
+            d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
+            if d.get("thumbnail_url"): out.append(d["thumbnail_url"])
+        except Exception: pass
+    mi = re.search(r"instagram\.com/(?:[\w.]+/)?(reel|reels|p|tv)/([\w-]+)", u, re.I)
+    if mi:
+        h = descargar("https://www.instagram.com/%s/%s/embed/captioned/" % ("reel" if mi.group(1) == "reels" else mi.group(1), mi.group(2)))
+        for pat in (r'class="EmbeddedMediaImage"[^>]*src="([^"]+)"', r'<img[^>]+src="(https://[^"]*(?:cdninstagram|fbcdn)[^"]*(?:t51|s640|p640|e35|e15)[^"]*)"'):
+            x = re.search(pat, h or "")
+            if x: out.append(html.unescape(x.group(1))); break
+    og = _meta(descargar(u), "og:image") if u else ""
+    if og: out.append(og)
+    return out
+
+def foto_propuesta(did, esp):
+    """Busca portada para una propuesta de Descubrir que no la tiene y la guarda en el servidor. Hasta 2 intentos (campo foto_int). Devuelve True si la ha puesto."""
+    r = A.con().execute("SELECT datos FROM descubrir WHERE id=?", (did,)).fetchone()
+    if not r: return False
+    d = json.loads(r["datos"])
+    if d.get("foto") or (d.get("foto_int") or 0) >= 2: return bool(d.get("foto"))
+    d["foto_int"] = (d.get("foto_int") or 0) + 1; f = ""
+    for c in candidatos_foto(d.get("url") or ""):
+        b = descargar_bytes(c)
+        if b and len(b) > 3000:
+            h = A.guardar_foto_descubrir((d.get("url") or d.get("id") or "") + "#p", b)
+            if h: f = "/dimg/" + h; break
+    if f: d["foto"] = f
+    A.con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d, ensure_ascii=False), did)); return bool(f)
+
 def localizar_imagen(rid):
     """Guarda en el servidor la foto de la receta (la suya o la og:image de la página de origen). Una sola vez por receta."""
     c = A.con(); r = c.execute("SELECT url, imagen, img_intento FROM recetas WHERE id=?", (rid,)).fetchone()
@@ -58,19 +93,7 @@ def localizar_imagen(rid):
     c.execute("UPDATE recetas SET img_intento=COALESCE(img_intento,0)+1 WHERE id=?", (rid,))
     cand = [r["imagen"]] if (r["imagen"] or "").startswith("http") else []
     u = r["url"] or ""
-    m = re.search(r"(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{6,})", u, re.I)
-    if m: cand.append("https://i.ytimg.com/vi/%s/hqdefault.jpg" % m.group(1))
-    if "tiktok.com" in u.lower():
-        try:
-            d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
-            if d.get("thumbnail_url"): cand.append(d["thumbnail_url"])
-        except Exception: pass
-    if u and not cand:
-        og = _meta(descargar(u), "og:image")
-        if og: cand.append(og)
-    elif u:
-        og = _meta(descargar(u), "og:image")
-        if og: cand.append(og)
+    cand += candidatos_foto(u)
     for u in cand:
         if A.guardar_imagen(rid, descargar_bytes(u)): return
 
@@ -740,6 +763,12 @@ def _propuesta_social(c):
         h = A.guardar_foto_descubrir(c["url"], descargar_bytes(f))
         f = ("/dimg/" + h) if h else ""
         if f: base["foto"] = f
+    if not base.get("foto"):
+        for cf in candidatos_foto(c["url"]):
+            b = descargar_bytes(cf)
+            if b and len(b) > 3000:
+                h = A.guardar_foto_descubrir(c["url"] + "#p", b)
+                if h: base["foto"] = "/dimg/" + h; break
     return base
 
 def _terminos(palabras):

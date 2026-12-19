@@ -91,9 +91,8 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 ## 📲 El atajo del iPhone
 
-1. En **Ajustes → Atajo del iPhone** pulsa **Crear clave** (personal y revocable; solo sirve para guardar recetas y listar tus recetarios).
-2. Pulsa **Copiar prompt del atajo** (ya incluye tu dirección y tu clave).
-3. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
+1. En **Ajustes → Atajo del iPhone** pulsa **Copiar prompt del atajo**: crea solo tu clave (personal y revocable; solo sirve para guardar recetas y listar tus recetarios) y la incluye, con tu dirección, en el prompt. Las claves que nunca se usaron se sustituyen.
+2. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
 
 Si el generador no lo consigue, la app trae también los pasos para montarlo a mano. Si algo falla, el mensaje de la notificación dice qué faltaba.
 

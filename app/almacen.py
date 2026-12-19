@@ -317,6 +317,7 @@ def estrella(did, email):
 
 # ------------------------------------------------------------------ tokens del atajo
 def token_nuevo(email, nombre):
+    con().execute("DELETE FROM tokens WHERE usuario=? AND ultimo IS NULL", (email,))      # las claves que nunca se usaron se sustituyen
     import hashlib, secrets
     t = "rct_" + secrets.token_urlsafe(32); h = hashlib.sha256(t.encode()).hexdigest()
     con().execute("INSERT INTO tokens(hash,usuario,nombre,creado,ultimo) VALUES(?,?,?,?,NULL)", (h, email, (nombre or "Atajo del iPhone")[:60], ahora())); return t
@@ -565,6 +566,16 @@ def leer_foto_descubrir(h):
                 b = open(os.path.join(DIR_IMG_D, f), "rb").read(); return b, _tipo_imagen(b)[1]
     return None, None
 
+def propuestas_sin_foto(n=1):
+    out = []
+    for r in con().execute("SELECT id, espacio, datos FROM descubrir ORDER BY id DESC"):
+        d = json.loads(r["datos"])
+        if not d.get("foto") and (d.get("foto_int") or 0) < 2: out.append(r["id"])
+        if len(out) >= n: break
+    return out
+def reabrir_fotos():
+    """Al arrancar: las recetas sin foto vuelven a tener intentos (con los nuevos orígenes de portada)."""
+    return con().execute("UPDATE recetas SET img_intento=0 WHERE (imagen IS NULL OR imagen='' OR imagen NOT LIKE '/img/%') AND img_intento>=3").rowcount
 def descubrir_datos(did, email):
     r = con().execute("SELECT datos FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, espacio(email))).fetchone()
     return json.loads(r["datos"]) if r else None

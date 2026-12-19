@@ -214,6 +214,7 @@ def _fotos():
     while True:
         try:
             for rid in A.pendientes_imagen(1): I.localizar_imagen(rid)
+            for did in A.propuestas_sin_foto(1): I.foto_propuesta(did, None)
             for rid in A.pendientes_autor(1): I.completar_autor(rid)
         except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
         time.sleep(6)
@@ -253,6 +254,8 @@ def main():
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
     try: print("[recetas] propuestas de Descubrir sin receta marcadas como descartadas:", A.depurar_descubrir(), flush=True)
     except Exception as x: print("[recetas] depurar:", type(x).__name__, flush=True)
+    try: print("[recetas] recetas sin foto con intentos renovados:", A.reabrir_fotos(), flush=True)
+    except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
     import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start(); threading.Thread(target=_nutriciones, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", puerto), H).serve_forever()
 
