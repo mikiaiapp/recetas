@@ -167,6 +167,8 @@ class H(BaseHTTPRequestHandler):
                 url = url.split()[0] if url else ""
                 if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «texto» debe ser la variable «Texto» (la entrada compartida)." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
                 A.token_version(self.headers.get("Authorization", "")[7:].strip(), d.get("v"))
+                clip = str(d.get("portapapeles") or "").strip()[:12000]
+                if clip and re.search(r"facebook\.com|fb\.watch", url or "", re.I) and clip not in texto: texto = (texto + "\n" + clip).strip()        # Facebook no se deja leer desde el servidor: el texto que copió el usuario hace de descripción
                 r, nueva, msg = I.importar(url, texto, e, d.get("recetario") or "")
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"], "abrir": (U.URL or "") + "/?receta=%s" % r["id"]})
             if ruta == "/api/migrar":

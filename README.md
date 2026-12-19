@@ -110,11 +110,11 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
    a. «Obtener contenido de URL»: https://TU_DOMINIO/api/recetarios/nombres, método POST, cabeceras «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json, cuerpo JSON con un campo de tipo texto «en» = el elemento de la repetición.
    b. «Obtener diccionario de» el resultado y «Obtener valor del diccionario» con la clave «hay_hijos».
    c. «Si» «hay_hijos» es igual a «si»: «Obtener valor del diccionario» con la clave «lista», «Elegir de la lista» preguntando «¿Y en qué subrecetario?» con «Seleccionar varios» activado y «Añadir a la variable» «Destinos» lo elegido. «Si no»: «Añadir a la variable» «Destinos» el elemento de la repetición. Termina el «Si» y la repetición.
-5. «Obtener contenido de URL»:
+5. Primero «Obtener portapapeles» y guárdalo en una variable «Portapapeles». Después «Obtener contenido de URL»:
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea) y «v» = 3 (la versión del atajo; no la cambies).
+   - Cuerpo de la solicitud: JSON con cuatro campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea) «portapapeles» = la variable «Portapapeles» (sirve para Facebook: copia antes la descripción de la publicación) y «v» = 4 (la versión del atajo; no la cambies).
 6. «Obtener diccionario de» el contenido de la URL.
 7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
 8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».

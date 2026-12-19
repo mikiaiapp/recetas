@@ -349,7 +349,7 @@ def fijar_thermomix(email, ids):
 def en_thermomix(receta_id):
     return bool(con().execute("SELECT 1 FROM recetario_receta rr JOIN recetarios r ON r.id=rr.recetario_id WHERE rr.receta_id=? AND r.thermomix=1", (receta_id,)).fetchone())
 
-ATAJO_VERSION = 3          # súbela cada vez que cambie el prompt del atajo (y el campo «v» del paso 5 del prompt en index.html, README y docs)
+ATAJO_VERSION = 4          # súbela cada vez que cambie el prompt del atajo (y el campo «v» del paso 5 del prompt en index.html, README y docs)
 def token_version(t, v):
     import hashlib
     try: v = int(v)

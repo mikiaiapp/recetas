@@ -448,7 +448,7 @@ def _importar(url, texto, email):
     r, creada = A.crear(nuevo, email)
     if ok and (adaptada or not necesitaba): A.marcar_traduccion(r["id"], 9)
     if not ok and url and re.search(r"facebook\.com|fb\.watch", url, re.I) and len(pagina or "") < 5000 and not base:
-        return r, creada, "Guardada como borrador: Facebook no deja leer esta publicación sin iniciar sesión. Copia el texto de la publicación (y, si hace falta, el de los comentarios) y pégalo en Guardar junto con el enlace."
+        return r, creada, "Guardada como borrador: Facebook no deja leer esta publicación sin iniciar sesión. Copia la descripción de la publicación (y, si hace falta, la de los comentarios) y vuelve a compartirla con el atajo nuevo (lee el portapapeles) o pégala en Guardar junto con el enlace."
     if not ok and nuevo.get("ingredientes"): return r, creada, "Guardada como borrador con los ingredientes: la publicación no trae los pasos (míralos en el vídeo o añádelos con Editar)."
     return r, creada, ("Receta guardada" + (" y traducida al castellano con medidas españolas." if adaptada else ".")) if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
 
