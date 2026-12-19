@@ -598,7 +598,7 @@ def _p(prog, txt):
         try: prog(txt)
         except Exception: pass
 
-def _yt_candidatos(consultas, n=40, prog=None):
+def _yt_candidatos(consultas, n=60, prog=None):
     """Vídeos de YouTube para esas búsquedas (una o varias), ordenados por visualizaciones y sin repetir."""
     if isinstance(consultas, str): consultas = [consultas]
     vistos, out, hubo = set(), [], False
@@ -638,7 +638,7 @@ def _leer_paginas(links, leer, prog, nombre):
     with ThreadPoolExecutor(max_workers=3) as pool: out = list(pool.map(una, links))
     return [x for x in out if x]
 
-def _ig_candidatos(consultas, n=16, prog=None):
+def _ig_candidatos(consultas, n=24, prog=None):
     """Reels y publicaciones de Instagram; la popularidad son los «me gusta» + comentarios que muestra su página pública."""
     links, motivo = _enlaces_de("site:instagram.com/reel", "instagram.com", r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p)/[\w-]+", consultas, n, prog)
     if not links: MOTIVOS["Instagram"] = motivo or "sin resultados"; _p(prog, "✗ " + (motivo or "sin resultados")); raise RuntimeError("Instagram")
@@ -651,7 +651,7 @@ def _ig_candidatos(consultas, n=16, prog=None):
     _p(prog, "✓ %d publicaciones" % len(out))
     return sorted(out, key=lambda x: -(x["likes"] + 3 * x["comentarios"]))
 
-def _tt_candidatos(consultas, n=16, prog=None):
+def _tt_candidatos(consultas, n=24, prog=None):
     links, motivo = _enlaces_de("site:tiktok.com", "tiktok.com", r"https?://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+", consultas, n, prog)
     if not links: MOTIVOS["TikTok"] = motivo or "sin resultados"; _p(prog, "✗ " + (motivo or "sin resultados")); raise RuntimeError("TikTok")
     def leer(u):
@@ -667,7 +667,12 @@ def _tt_candidatos(consultas, n=16, prog=None):
 
 TIPOS = {"entrante": "entrante", "primero": "primer plato", "segundo": "segundo plato", "postre": "postre", "carne": "carne", "pescado": "pescado", "marisco": "marisco", "vegetariano": "vegetariana",
          "pasta": "pasta", "arroz": "arroz", "legumbres": "legumbres", "huevos": "huevos", "sopas": "sopa crema", "ensaladas": "ensalada", "sinhorno": "sin horno"}
-def _consultas(inc, tipos):
+VARIANTES = ("", "fácil y rápida", "tradicional casera", "para sorprender", "económica", "paso a paso")
+def _consultas(inc, tipos, ronda=0):
+    """Búsquedas de la ronda indicada: cada ronda añade una variante distinta para encontrar publicaciones nuevas."""
+    var = VARIANTES[ronda % len(VARIANTES)]
+    return [re.sub(r"\s+", " ", (q + " " + var)).strip() for q in _consultas_base(inc, tipos)]
+def _consultas_base(inc, tipos):
     """Búsquedas: las palabras del filtro (o la época del año) combinadas con cada tipo de plato elegido (hasta 4); sin tipos, tres variantes."""
     base = " ".join(inc) if inc else EPOCA.get(time.localtime().tm_mon, "")
     kws = [TIPOS[x] for x in (tipos or []) if x in TIPOS][:4]
@@ -812,47 +817,55 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
     ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}, "fase": "Preparando la búsqueda…", "objetivo": OBJETIVO, "leidas": 0, "total": 0, "descartadas": 0}
     def fase(**k): ACT[esp].update(k)
     def trabajo():
-        n = rev = coin = desc = 0; fallos = []; por_plat = {}; qs = _consultas(inc, tipos); listas = {}
+        n = rev = coin = desc = 0; fallos = []; por_plat = {}; t0 = time.time()
         try:
-            from concurrent.futures import ThreadPoolExecutor
-            activas = [(nombre, fn, et) for nombre, fn, et in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")) if nombre in plat]
-            fase(fase="Buscando en %s a la vez…" % ", ".join(et for _, _, et in activas), plat={et: "empezando…" for _, _, et in activas})
-            def buscar(par):
-                nombre, fn, et = par
-                try: return nombre, et, fn(qs, prog=lambda txt, et=et: ACT[esp]["plat"].__setitem__(et, txt)), None
-                except Exception as x: print("[recetas] descubrir", nombre, type(x).__name__, flush=True); return nombre, et, [], x
-            with ThreadPoolExecutor(max_workers=3) as pool: resultados = list(pool.map(buscar, activas))
-            for nombre, et, cands, err in resultados:
-                if err: fallos.append(et); continue
-                libres = []
-                for c in cands:
-                    if A.vista(esp, c["url"]): continue
-                    rev += 1
-                    if exc and not _coincide(c["titulo"] + " " + (c.get("desc") or ""), [], exc): continue
-                    if not parece_receta(c): A.marcar_vista(esp, c["url"]); continue
-                    if A.repetida(esp, c["url"], c["autor"], c["titulo"]): A.marcar_vista(esp, c["url"]); continue
-                    libres.append(c)
-                listas[nombre] = libres
-            orden = []                                                   # reparto por turnos entre plataformas; lo que no aporta una lo ocupan las otras
-            while any(listas.values()) and len(orden) < 100:
-                for nombre in list(listas):
-                    if listas[nombre]: orden.append(listas[nombre].pop(0))
-            coin = len(orden); fase(fase="Leyendo las recetas (ingredientes y pasos)…", total=len(orden))
-            def una(c):
-                ACT[esp]["detalle"] = "%s · %s" % (c["plataforma"], (c["titulo"] or "")[:48])
-                try: return c, _propuesta_social(c)
-                except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=2 if CLAVE_IA else 4) as pool:
-                for k in range(0, len(orden), 8):                        # por tandas de 8, hasta reunir 30 con receta completa
-                    if n >= OBJETIVO: break
-                    for c, d in pool.map(una, orden[k:k + 8]):
-                        ACT[esp]["leidas"] += 1
-                        if n >= OBJETIVO: continue
-                        A.marcar_vista(esp, c["url"])
-                        if not d: desc += 1; ACT[esp]["descartadas"] = desc; continue         # sin receta escrita: no se propone
-                        if not A.repetida(esp, c["url"], d["author"], d["title"]):
-                            A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n; ACT[esp]["por"] = dict(por_plat)
+            def ronda(qs):
+                nonlocal n, rev, coin, desc, fallos
+                listas = {}
+                from concurrent.futures import ThreadPoolExecutor
+                activas = [(nombre, fn, et) for nombre, fn, et in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")) if nombre in plat]
+                fase(fase="Buscando en %s a la vez…" % ", ".join(et for _, _, et in activas), plat={et: "empezando…" for _, _, et in activas})
+                def buscar(par):
+                    nombre, fn, et = par
+                    try: return nombre, et, fn(qs, prog=lambda txt, et=et: ACT[esp]["plat"].__setitem__(et, txt)), None
+                    except Exception as x: print("[recetas] descubrir", nombre, type(x).__name__, flush=True); return nombre, et, [], x
+                with ThreadPoolExecutor(max_workers=3) as pool: resultados = list(pool.map(buscar, activas))
+                for nombre, et, cands, err in resultados:
+                    if err: fallos.append(et); continue
+                    libres = []
+                    for c in cands:
+                        if A.vista(esp, c["url"]): continue
+                        rev += 1
+                        if exc and not _coincide(c["titulo"] + " " + (c.get("desc") or ""), [], exc): continue
+                        if not parece_receta(c): A.marcar_vista(esp, c["url"]); continue
+                        if A.repetida(esp, c["url"], c["autor"], c["titulo"]): A.marcar_vista(esp, c["url"]); continue
+                        libres.append(c)
+                    listas[nombre] = libres
+                orden = []                                                   # reparto por turnos entre plataformas; lo que no aporta una lo ocupan las otras
+                while any(listas.values()) and len(orden) < 100:
+                    for nombre in list(listas):
+                        if listas[nombre]: orden.append(listas[nombre].pop(0))
+                coin += len(orden); fase(fase="Leyendo las recetas (ingredientes y pasos)…", total=len(orden), leidas=0)
+                def una(c):
+                    ACT[esp]["detalle"] = "%s · %s" % (c["plataforma"], (c["titulo"] or "")[:48])
+                    try: return c, _propuesta_social(c)
+                    except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=2 if CLAVE_IA else 4) as pool:
+                    for k in range(0, len(orden), 8):                        # por tandas de 8, hasta reunir 30 con receta completa
+                        if n >= OBJETIVO: break
+                        for c, d in pool.map(una, orden[k:k + 8]):
+                            ACT[esp]["leidas"] += 1
+                            if n >= OBJETIVO: continue
+                            A.marcar_vista(esp, c["url"])
+                            if not d: desc += 1; ACT[esp]["descartadas"] = desc; continue         # sin receta escrita: no se propone
+                            if not A.repetida(esp, c["url"], d["author"], d["title"]):
+                                A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n; ACT[esp]["por"] = dict(por_plat)
+
+            for r in range(4):                                       # hasta 4 rondas con variantes de búsqueda, hasta reunir el objetivo (o 8 minutos)
+                if n >= OBJETIVO or time.time() - t0 > 480: break
+                fase(fase="Buscando (ronda %d)…" % (r + 1) if r else ACT[esp].get("fase", ""))
+                ronda(_consultas(inc, tipos, r))
             if A.fuentes(email): fase(fase="Leyendo tus fuentes propias…")
             for f in A.fuentes(email):                  # fuentes propias (opcionales): canales y blogs que el usuario haya añadido
                 for e in leer_feed(_get(f["feed"]))[1][:(30 if (inc or exc) else 8)]:
@@ -864,6 +877,6 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                     d = _receta_de_entrada(e)
                     if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1; por_plat["Fuentes propias"] = por_plat.get("Fuentes propias", 0) + 1
         except Exception as x: print("[recetas] actualizar:", type(x).__name__, str(x)[:80], flush=True)
-        ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "motivos": {k: MOTIVOS.get(k, "") for k in fallos}, "por": por_plat, "descartadas": desc, "objetivo": OBJETIVO, "fin": time.time()}
+        fallos = sorted(set(fallos)); ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "motivos": {k: MOTIVOS.get(k, "") for k in fallos}, "por": por_plat, "descartadas": desc, "objetivo": OBJETIVO, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
 def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})
