@@ -136,7 +136,7 @@ header{flex-direction:row-reverse;justify-content:space-between;align-items:cent
 header{flex-wrap:wrap;row-gap:6px}header #sub{flex:0 0 100%;order:5;font-family:Arial,sans-serif;font-weight:400;font-size:.78rem;color:var(--mut);border-top:1px solid var(--line);padding-top:6px;letter-spacing:0;text-transform:none}header #sub b{color:var(--ink);font-weight:800}
 .hoja{padding-top:0}.hcab{position:sticky;top:0;z-index:6;background:var(--bg);display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 0 8px;margin:0 0 8px;border-bottom:1px solid var(--line)}
 .hcab .btn{flex:none;padding:.55rem .9rem}.hti{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.hti b{font-family:var(--tit);text-transform:uppercase;font-size:.95rem;letter-spacing:-.01em}.hti small{color:var(--mut);font-size:.75rem;line-height:1.25}.hti small b{font-family:Arial,sans-serif;text-transform:none;color:var(--ink);font-size:.75rem}
-#hcont{transition:transform .18s}.gz{position:fixed;top:50%;z-index:30;opacity:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 12px;font-weight:800;font-size:.8rem;color:#fff;border-radius:4px;transform:translateY(-50%)}.gzm{left:8px;background:var(--ink)}.gzd{right:8px;background:var(--wine)}
+#hcont{transition:transform .18s}.gz{position:fixed;top:0;bottom:0;width:0;overflow:hidden;z-index:30;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:.85rem;color:#fff;white-space:nowrap}.gzm{left:0;background:var(--ink)}.gzd{right:0;background:var(--wine)}.gz.ok{background:var(--lima);color:#1a1a1a}.gzd.ok{background:#e5484d;color:#fff}.gz .ic{width:1.8rem;height:1.8rem}
 .dctl{margin-bottom:6px}.selbtn{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--ink);background:var(--s);color:var(--ink);border-radius:4px;padding:.55rem 14px;margin-bottom:8px;font-weight:700}.selbtn small{display:block;font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);font-weight:700}.selbtn span{display:block;font-size:.98rem}.selbtn::after{content:"›";transform:rotate(90deg);font-size:1.6rem;line-height:1}.selbtn.on{box-shadow:inset 4px 0 0 var(--lima)}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--ink);border-radius:4px;overflow:hidden;margin-bottom:8px}.seg .chip{border:0;border-radius:0;border-right:1px solid var(--line);padding:.75rem 0;text-align:center;font-weight:700;background:var(--s);color:var(--mut)}.seg .chip:last-child{border-right:0}.seg .chip.on{background:var(--s);color:var(--ink);box-shadow:inset 0 -5px 0 var(--lima)}.seg .chip.on::before{content:"✓ "}
 .buscar{display:block;width:100%;border:1px solid var(--ink);background:var(--lima);color:#1a1a1a;border-radius:4px;padding:1rem;font-family:var(--tit);text-transform:uppercase;letter-spacing:-.01em;font-size:1rem;box-shadow:3px 3px 0 var(--ink)}.buscar:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}.buscar:disabled{opacity:.7}.dctl .nota{margin:8px 0 6px;font-size:.78rem}
@@ -269,9 +269,9 @@ function deslizable(c,fn){var x0,y0,dx=0,modo=0,pid=null,id=c.dataset.id||c.data
   c.addEventListener("pointerdown",function(e){if(e.pointerType==="mouse"&&e.button!==0)return;x0=e.clientX;y0=e.clientY;dx=0;modo=0;pid=e.pointerId;movido=false;c.classList.remove("suave")});
   c.addEventListener("pointermove",function(e){if(pid!==e.pointerId)return;var ax=e.clientX-x0,ay=e.clientY-y0;
     if(!modo){if(Math.abs(ax)>10&&Math.abs(ax)>Math.abs(ay)*1.5){modo=1;try{c.setPointerCapture(pid)}catch(_){}}else if(Math.abs(ay)>10){modo=-1}}
-    if(modo!==1)return;movido=true;dx=Math.max(-140,Math.min(140,ax));c.style.transform="translateX("+dx+"px)";fm.style.opacity=dx>0?Math.min(1,dx/90):0;fd.style.opacity=dx<0?Math.min(1,-dx/90):0});
+    if(modo!==1)return;movido=true;dx=Math.max(-260,Math.min(260,ax));c.style.transform="translateX("+dx+"px)";fm.style.opacity=dx>0?Math.min(1,dx/170):0;fd.style.opacity=dx<0?Math.min(1,-dx/170):0});
   function fin(e){if(pid!==e.pointerId)return;pid=null;var d=dx;c.classList.add("suave");c.style.transform="";fd.style.opacity=fm.style.opacity=0;dx=0;
-    if(modo===1){if(d>90)fn.mover(id,sw);else if(d<-90)fn.borrar(id,sw)}}
+    if(modo===1){if(d>170)fn.mover(id,sw);else if(d<-170)fn.borrar(id,sw)}}
   c.addEventListener("pointerup",fin);c.addEventListener("pointercancel",fin);
   c.addEventListener("click",function(e){if(movido){movido=false;return}fn.abrir(id)})}
 async function eliminar(id,sw){var r=E.items&&E.items[id];if(!confirm("¿Eliminar «"+(r?r.titulo:"esta receta")+"» del todo? Desaparece de todos los recetarios."))return false;
@@ -297,9 +297,9 @@ function gestoHoja(h,fn){if(h._g){h.removeEventListener("pointerdown",h._g.d);h.
   var d=function(e){if(e.target.closest("iframe,input,textarea,select,button,a,.sheet")||(e.pointerType==="mouse"&&e.button!==0))return;x0=e.clientX;y0=e.clientY;dx=0;modo=0;pid=e.pointerId};
   var m=function(e){if(pid!==e.pointerId)return;var ax=e.clientX-x0,ay=e.clientY-y0;
     if(!modo){if(Math.abs(ax)>12&&Math.abs(ax)>Math.abs(ay)*1.6)modo=1;else if(Math.abs(ay)>12)modo=-1}
-    if(modo!==1||!c())return;dx=Math.max(-150,Math.min(150,ax));c().style.transform="translateX("+dx+"px)";gm().style.opacity=dx>0?Math.min(1,dx/100):0;gd().style.opacity=dx<0?Math.min(1,-dx/100):0};
-  var u=function(e){if(pid!==e.pointerId)return;pid=null;var v=dx;dx=0;if(c()){c().style.transform="";gm().style.opacity=gd().style.opacity=0}
-    if(modo===1){if(v>100)fn.der();else if(v<-100)fn.izq()}modo=0};
+    if(modo!==1||!c())return;dx=Math.max(-300,Math.min(300,ax));c().style.transform="translateX("+dx+"px)";gm().style.width=dx>0?dx+"px":"0";gd().style.width=dx<0?-dx+"px":"0";gm().classList.toggle("ok",dx>200);gd().classList.toggle("ok",dx<-200)};
+  var u=function(e){if(pid!==e.pointerId)return;pid=null;var v=dx;dx=0;if(c()){c().style.transform="";gm().style.width=gd().style.width="0";gm().classList.remove("ok");gd().classList.remove("ok")}
+    if(modo===1){if(v>200)fn.der();else if(v<-200)fn.izq()}modo=0};
   h._g={d:d,m:m,u:u};h.addEventListener("pointerdown",d);h.addEventListener("pointermove",m);h.addEventListener("pointerup",u);h.addEventListener("pointercancel",u)}
 
 /* ---------- ficha de la receta ---------- */
