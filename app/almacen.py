@@ -308,7 +308,10 @@ def estrella(did, email):
         rec, _ = crear({"url": url, "titulo": d["title"], "autor": d.get("author", ""), "plataforma": plataforma(url), "tiempo": d.get("time", ""),
                         "ingredientes": d.get("ing", []), "pasos": d.get("steps", []), "notas": " ".join(x for x in (d.get("why"), d.get("note")) if x),
                         "tipo": d.get("type", ""), "plato": d.get("course", ""), "sin_horno": d.get("sinHorno"), "adaptada": d.get("adaptada"), "original": d.get("original"),
-                        "estado": "guardada" if d.get("ing") and d.get("steps") else "borrador"}, email)
+                        "estado": "guardada" if d.get("ing") and d.get("steps") else "borrador", "imagen": d.get("foto") if str(d.get("foto") or "").startswith("http") else ""}, email)
+        if str(d.get("foto") or "").startswith("/dimg/"):
+            b, _ = leer_foto_descubrir(d["foto"].rsplit("/", 1)[1])
+            if b: guardar_imagen(rec["id"], b)
         return True, rec["id"]
 
 # ------------------------------------------------------------------ tokens del atajo
@@ -516,3 +519,20 @@ def borrar_recetario(rid, email):
 
 def pendientes_traducir(n=5): return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE COALESCE(trad_intento,0)=0 ORDER BY id DESC LIMIT ?", (n,))]
 def marcar_traduccion(rid, valor): con().execute("UPDATE recetas SET trad_intento=? WHERE id=?", (valor, rid))
+
+# ------------------------------------------------------------------ fotos de las propuestas de Descubrir (las miniaturas de Instagram y TikTok caducan)
+DIR_IMG_D = os.path.join(os.environ.get("DATA_DIR", "/data"), "img_d")
+def guardar_foto_descubrir(url, datos):
+    """Guarda la foto de una propuesta y devuelve su nombre (o '' si no es una imagen válida)."""
+    import hashlib
+    ext, _ = _tipo_imagen(datos or b"")
+    if not ext or len(datos) > 3_000_000: return ""
+    h = hashlib.sha1(url.encode()).hexdigest()[:16]; os.makedirs(DIR_IMG_D, exist_ok=True)
+    open(os.path.join(DIR_IMG_D, "%s.%s" % (h, ext)), "wb").write(datos); return h
+def leer_foto_descubrir(h):
+    h = re.sub(r"[^a-f0-9]", "", h or "")[:16]
+    if h and os.path.isdir(DIR_IMG_D):
+        for f in os.listdir(DIR_IMG_D):
+            if f.split(".")[0] == h:
+                b = open(os.path.join(DIR_IMG_D, f), "rb").read(); return b, _tipo_imagen(b)[1]
+    return None, None
