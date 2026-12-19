@@ -25,6 +25,12 @@ def descifrar(tok):
         return bytes(a ^ c for a, c in zip(ct, _flujo(k, nonce, len(ct)))).decode()
     except Exception: return ""
 
+def _pais(c): return (c.get("pais") or "es").strip().lower()[:2] or "es"
+def _idioma(c):
+    """Cookidoo pide el idioma con su región (es-ES): «es» a secas se completa con el país."""
+    i = (c.get("idioma") or "es").strip().replace("_", "-")
+    return i if "-" in i else "%s-%s" % (i.lower(), _pais(c).upper())
+
 class MCP:
     """Cliente mínimo del protocolo MCP sobre stdio (JSON-RPC, un mensaje por línea)."""
     def __init__(self, cuenta):
@@ -32,7 +38,7 @@ class MCP:
         casa = "/tmp/cookidoo-home"; os.makedirs(casa, exist_ok=True)         # HOME escribible (el proceso corre sin privilegios y HOME puede apuntar a /root)
         self.err = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
         self.p = subprocess.Popen([CMD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True, bufsize=1, cwd=casa,
-                                  env={**entorno, "HOME": casa, "XDG_CACHE_HOME": casa + "/c", "XDG_CONFIG_HOME": casa + "/f", "XDG_DATA_HOME": casa + "/d", "PYTHONUNBUFFERED": "1", "FASTMCP_SHOW_CLI_BANNER": "false", "NO_COLOR": "1", "COOKIDOO_EMAIL": cuenta["email"], "COOKIDOO_PASSWORD": cuenta["clave"], "COOKIDOO_COUNTRY": cuenta.get("pais") or "es", "COOKIDOO_LANGUAGE": cuenta.get("idioma") or "es"})
+                                  env={**entorno, "HOME": casa, "XDG_CACHE_HOME": casa + "/c", "XDG_CONFIG_HOME": casa + "/f", "XDG_DATA_HOME": casa + "/d", "PYTHONUNBUFFERED": "1", "FASTMCP_SHOW_CLI_BANNER": "false", "NO_COLOR": "1", "COOKIDOO_EMAIL": cuenta["email"], "COOKIDOO_PASSWORD": cuenta["clave"], "COOKIDOO_COUNTRY": _pais(cuenta), "COOKIDOO_LANGUAGE": _idioma(cuenta)})
         self.q = queue.Queue(); self.n = 0
         threading.Thread(target=self._leer, daemon=True).start()
         self.llamar("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "recetas", "version": "1"}}, 60)
