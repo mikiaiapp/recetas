@@ -102,23 +102,68 @@ def probar(cuenta):
         try: _exige(c.herramienta("connect_to_cookidoo", espera=90), "successfully connected", "no he podido entrar en Cookidoo (país %s, idioma %s)" % (_pais(cuenta), _idioma(cuenta)))
         finally: c.cerrar()
 
+VELOCIDADES = {"soft", "0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9", "9.5", "10"}
+
+def guiar(receta):
+    """Pasos para Cookidoo. Con IA, se separan «pesar/añadir» y «acción de la máquina» y se anota tiempo/temperatura/velocidad SOLO si el texto de la receta los indica; sin IA, texto normal.
+    Devuelve [{"texto": …, "ajuste": {marcador, segundos, temperatura, velocidad, inversa} | None}]."""
+    pasos = [str(x) for x in receta.get("pasos") or []]
+    simple = [{"texto": _limpio(p, 500)} for p in pasos if _limpio(p, 500)]
+    try:
+        import importar as I
+        if not I.CLAVE_IA: return simple
+        d = I._gemini("Eres un adaptador de recetas a la Thermomix (Cookidoo). Recibes una receta y devuelves sus pasos listos para Cookidoo.\n"
+                      "Reglas: 1) Usa SOLO lo que dice la receta; no inventes ingredientes, pasos ni ajustes. 2) Mantén el sentido y casi las mismas palabras de cada paso; puedes dividir un paso en dos para que añadir/pesar ingredientes quede separado de la acción de la máquina. "
+                      "3) Si el paso indica ajustes de la Thermomix (por ejemplo «5 min/100 °C/vel 2», «10 seg/vel 7», «giro inverso»), incluye esa frase en el texto y devuélvela en «ajuste»: marcador (la frase EXACTA dentro de texto), segundos (entero), temperatura (grados C entero o null), velocidad (texto: soft, 0.5, 1 … 10; si hay temperatura, como máximo 6), inversa (true/false). "
+                      "Si no hay ajustes, ajuste es null. 4) Cada paso en una sola línea, máximo 500 caracteres, en castellano. "
+                      'Responde solo JSON: {"pasos":[{"texto":"…","ajuste":null|{"marcador":"…","segundos":0,"temperatura":null,"velocidad":"1","inversa":false}}]}\n\n'
+                      "Receta: %s\nIngredientes:\n%s\nPasos:\n%s" % (receta.get("titulo"), "\n".join(map(str, receta.get("ingredientes") or [])), "\n".join("%d. %s" % (k + 1, p) for k, p in enumerate(pasos))))
+        lista = (d or {}).get("pasos") if isinstance(d, dict) else None
+        if not isinstance(lista, list) or not lista: return simple
+        out = []
+        for p in lista[:60]:
+            t = _limpio((p or {}).get("texto"), 500)
+            if not t: continue
+            a = p.get("ajuste") if isinstance(p.get("ajuste"), dict) else None; aj = None
+            try:
+                if a and str(a.get("marcador") or "") in t:
+                    seg, vel = int(a["segundos"]), str(a["velocidad"]).strip()
+                    temp = int(a["temperatura"]) if a.get("temperatura") else None
+                    if 1 <= seg <= 5940 and vel in VELOCIDADES and not (temp and vel != "soft" and float(vel) > 6) and (temp is None or 30 <= temp <= 120):
+                        aj = {"marcador": str(a["marcador"]), "segundos": seg, "temperatura": temp, "velocidad": vel, "inversa": bool(a.get("inversa"))}
+            except Exception: aj = None
+            out.append({"texto": t, "ajuste": aj})
+        return out or simple
+    except Exception:
+        return simple
+
+def _interprete():
+    try: m = re.match(r"#!\s*(\S+)", open(CMD, encoding="utf-8", errors="replace").readline()); return m.group(1) if m else None
+    except Exception: return None
+
 def enviar(receta, cuenta):
-    """Crea la receta en la cuenta de Cookidoo indicada. Devuelve un texto de resultado; lanza RuntimeError si algo falla."""
+    """Crea la receta en la cuenta de Cookidoo indicada y la rellena (ingredientes, pasos con ajustes de máquina cuando los hay, raciones, tiempos). Devuelve un texto de resultado; lanza RuntimeError si no queda creada y rellena."""
     if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
-    ing = [str(x) for x in receta.get("ingredientes") or []]; pasos = [str(x) for x in receta.get("pasos") or []]
-    if not ing or not pasos: raise RuntimeError("la receta necesita ingredientes y pasos")
+    ing = [x for x in (_limpio(i, 150) for i in receta.get("ingredientes") or []) if x]; pasos_orig = receta.get("pasos") or []
+    if not ing or not pasos_orig: raise RuntimeError("la receta necesita ingredientes y pasos")
     total = _minutos(receta.get("tiempo"), 60)
-    if not 10 <= total <= 1440: total = 60                      # tiempos raros del texto: se usan los valores habituales del conector
+    if not 10 <= total <= 1440: total = 60
+    py = _interprete()
+    if not py: raise RuntimeError("no encuentro el Python del conector de Cookidoo")
+    pasos = guiar(receta)
+    entrada = {"email": cuenta["email"], "clave": cuenta["clave"], "pais": _pais(cuenta), "idioma": _idioma(cuenta),
+               "receta": {"nombre": _limpio(receta["titulo"], 100) or "Receta", "ingredientes": ing, "pasos": pasos,
+                          "raciones": _entero(receta.get("raciones"), 4, 1, 20) if re.search(r"\d", str(receta.get("raciones") or "")) else 4,
+                          "prep": min(total, max(5, total // 3)), "total": total, "notas": ""}}
+    casa = "/tmp/cookidoo-home"; os.makedirs(casa, exist_ok=True)
+    entorno = {k: v for k, v in os.environ.items() if not k.startswith("COOKIDOO_") and k not in ("JWT_SECRET", "GEMINI_API_KEY")}
     with CERROJO:
-        c = MCP(cuenta)
-        try:
-            _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo (país %s, idioma %s)" % (_pais(cuenta), _idioma(cuenta)))
-            crudo = _exige(c.herramienta("generate_recipe_structure", {"name": _limpio(receta["titulo"], 100) or "Receta", "ingredients": "\n".join(filter(None, (_limpio(x, 150) for x in ing))),
-                           "steps": "\n".join(filter(None, (_limpio(x, 500) for x in pasos))), "servings": _entero(receta.get("raciones"), 4, 1, 20) if re.search(r"\d", str(receta.get("raciones") or "")) else 4, "prep_time": min(total, max(5, total // 3)),
-                           "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."}), "validated successfully", "Cookidoo no acepta la receta")
-            esq = crudo[crudo.index("{"):crudo.rindex("}") + 1]                       # el conector rodea el JSON con frases: se pasa solo el JSON
-            previa = c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
-            _exige(previa, '"dry_run": true', "Cookidoo no acepta la receta")
-            fin = _exige(c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": False}, 180), "created successfully", "Cookidoo no ha creado la receta")
-            return re.sub(r"\s+", " ", fin)[:300]
-        finally: c.cerrar()
+        try: r = subprocess.run([py, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookidoo_directo.py")], input=json.dumps(entrada), capture_output=True, text=True, timeout=240, cwd=casa, env={**entorno, "HOME": casa})
+        except subprocess.TimeoutExpired: raise RuntimeError("Cookidoo tarda demasiado en responder")
+    try: res = json.loads((r.stdout.strip().splitlines() or ["{}"])[-1])
+    except Exception: raise RuntimeError("respuesta inesperada del conector" + (": " + re.sub(r"\s+", " ", r.stderr)[-200:] if r.stderr else ""))
+    if not res.get("ok"):
+        det = "; ".join("%s: %s" % (k, v) for k, v in (res.get("fallos") or {}).items())
+        raise RuntimeError(res.get("error") or ("Cookidoo rechazó el contenido de la receta (%s)" % (det or "sin detalle")))
+    falta = list((res.get("fallos") or {}).keys())
+    return "Receta creada y rellenada en Cookidoo%s (%d pasos con ajustes de la Thermomix)%s" % (": " + res.get("url", "") if res.get("url") else "", res.get("pasos_guiados", 0), ". No se pudo guardar: " + ", ".join(falta) if falta else "")
