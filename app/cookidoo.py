@@ -1,22 +1,36 @@
 """Envío de recetas a Cookidoo a través del servidor MCP no oficial «cookidoo-mcp» (https://github.com/vitaliemiron/cookidoo-mcp), que se lanza como subproceso (stdio).
-Las credenciales NO se guardan en la base: llegan solo por las variables COOKIDOO_EMAIL y COOKIDOO_PASSWORD del stack. Solo crea una receta propia nueva (nunca modifica ni borra nada de la cuenta);
-primero la valida con dry_run y después la sube. Quien puede usarlo: COOKIDOO_USUARIOS (correos separados por comas) o, si no se define, el dueño del espacio."""
-import json, os, re, shutil, subprocess, threading, queue, time
+Cada usuario guarda su cuenta en Ajustes (contraseña cifrada con una clave derivada de JWT_SECRET; nunca se devuelve al navegador). Solo crea una receta propia nueva (nunca modifica ni borra nada de la cuenta);
+primero la valida con dry_run y después la sube."""
+import base64, hashlib, hmac, json, os, re, shutil, subprocess, threading, queue, time
 
-EMAIL, CLAVE = os.environ.get("COOKIDOO_EMAIL", ""), os.environ.get("COOKIDOO_PASSWORD", "")
-USUARIOS = {x.strip().lower() for x in os.environ.get("COOKIDOO_USUARIOS", "").split(",") if x.strip()}
 CMD = shutil.which("cookidoo-mcp")
 CERROJO = threading.Lock()
 
-def configurado(): return bool(EMAIL and CLAVE and CMD)
-def permitido(email, es_dueno):
-    return configurado() and ((email or "").lower() in USUARIOS if USUARIOS else bool(es_dueno))
+def disponible(): return bool(CMD)
+
+# --- las contraseñas se guardan cifradas (HMAC-SHA256 como flujo + etiqueta de autenticidad; clave derivada de JWT_SECRET) y nunca se devuelven al navegador
+def _k(): return hashlib.sha256(b"recetas-cookidoo|" + os.environ.get("JWT_SECRET", "").encode()).digest()
+def _flujo(k, nonce, n):
+    out, c = b"", 0
+    while len(out) < n: out += hmac.new(k, nonce + c.to_bytes(4, "big"), hashlib.sha256).digest(); c += 1
+    return out[:n]
+def cifrar(txt):
+    k, nonce, d = _k(), os.urandom(16), (txt or "").encode()
+    ct = bytes(a ^ b for a, b in zip(d, _flujo(k, nonce, len(d))))
+    return base64.urlsafe_b64encode(nonce + ct + hmac.new(k, nonce + ct, hashlib.sha256).digest()).decode()
+def descifrar(tok):
+    try:
+        b = base64.urlsafe_b64decode(tok.encode()); nonce, ct, tag = b[:16], b[16:-32], b[-32:]; k = _k()
+        if not hmac.compare_digest(tag, hmac.new(k, nonce + ct, hashlib.sha256).digest()): return ""
+        return bytes(a ^ c for a, c in zip(ct, _flujo(k, nonce, len(ct)))).decode()
+    except Exception: return ""
 
 class MCP:
     """Cliente mínimo del protocolo MCP sobre stdio (JSON-RPC, un mensaje por línea)."""
-    def __init__(self):
+    def __init__(self, cuenta):
+        entorno = {k: v for k, v in os.environ.items() if not k.startswith("COOKIDOO_") and k not in ("JWT_SECRET", "GEMINI_API_KEY")}
         self.p = subprocess.Popen([CMD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
-                                  env={**os.environ, "COOKIDOO_EMAIL": EMAIL, "COOKIDOO_PASSWORD": CLAVE})
+                                  env={**entorno, "COOKIDOO_EMAIL": cuenta["email"], "COOKIDOO_PASSWORD": cuenta["clave"], "COOKIDOO_COUNTRY": cuenta.get("pais") or "es", "COOKIDOO_LANGUAGE": cuenta.get("idioma") or "es"})
         self.q = queue.Queue(); self.n = 0
         threading.Thread(target=self._leer, daemon=True).start()
         self.llamar("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "recetas", "version": "1"}}, 60)
@@ -53,14 +67,22 @@ def _minutos(txt, defecto):
     if h or m: return (int(h.group(1)) * 60 if h else 0) + (int(m.group(1)) if m else 0) or defecto
     return _entero(t, defecto) if re.search(r"\d", t) else defecto
 
-def enviar(receta):
-    """Crea la receta en Cookidoo (cuenta de las variables del stack). Devuelve un texto de resultado; lanza RuntimeError si algo falla."""
-    if not configurado(): raise RuntimeError("Cookidoo no está configurado en el servidor")
+def probar(cuenta):
+    """Comprueba el acceso a Cookidoo con esa cuenta (lanza RuntimeError si no entra)."""
+    if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
+    with CERROJO:
+        c = MCP(cuenta)
+        try: c.herramienta("connect_to_cookidoo", espera=90)
+        finally: c.cerrar()
+
+def enviar(receta, cuenta):
+    """Crea la receta en la cuenta de Cookidoo indicada. Devuelve un texto de resultado; lanza RuntimeError si algo falla."""
+    if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
     ing = [str(x) for x in receta.get("ingredientes") or []]; pasos = [str(x) for x in receta.get("pasos") or []]
     if not ing or not pasos: raise RuntimeError("la receta necesita ingredientes y pasos")
     total = _minutos(receta.get("tiempo"), 45)
     with CERROJO:
-        c = MCP()
+        c = MCP(cuenta)
         try:
             c.herramienta("connect_to_cookidoo")
             esq = c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": ing, "steps": pasos, "servings": _entero(receta.get("raciones"), 4, 1, 99),

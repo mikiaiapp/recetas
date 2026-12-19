@@ -67,6 +67,7 @@ class H(BaseHTTPRequestHandler):
         self._renovar = None; ruta = self.path.split("?")[0]; q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
         if ruta == "/healthz": return self._resp(200, '{"ok":true}')
         if ruta in ("/icon.png", "/icon-192.png", "/favicon.png", "/apple-touch-icon.png"): return self._resp(200, leer(ruta[1:]), "image/png", {"Cache-Control": "public, max-age=86400"})
+        if ruta == "/cookidoo.png": return self._resp(200, leer("cookidoo.png"), "image/png", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/favicon.ico": return self._resp(200, leer("favicon.ico"), "image/x-icon", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")
         if ruta == "/ptr.js": return self._resp(200, leer("pull_to_refresh.js"), "application/javascript; charset=utf-8", {"Cache-Control": "public, max-age=3600"})
@@ -91,7 +92,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
-                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": CK.permitido(e, A.es_dueno(e))}) if r else self._err("no existe", 404)
+                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": bool(A.cuenta_cookidoo(e) and A.en_thermomix(rid))}) if r else self._err("no existe", 404)
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
@@ -104,6 +105,10 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
+            if ruta == "/api/cookidoo":
+                cu = A.cuenta_cookidoo(e)
+                return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": cu["pais"], "idioma": cu["idioma"]} if cu else None),
+                                   "recetarios": [{"id": x["id"], "nombre": x["nombre"], "ruta": x["ruta"], "nivel": x["nivel"], "thermomix": bool(x.get("thermomix"))} for x in A.recetarios(e) if x["generico"]]})
             if ruta == "/api/usuarios":
                 m = A.miembros(e); us = U.leer(); inv = U.invitados()
                 return self._json({"ok": True, "puede_invitar": A.es_dueno(e), "usuarios": m, "invitados": sorted(k for k, v in inv.items() if v.get("por") in m and k not in us)})
@@ -119,6 +124,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if ruta.startswith("/api/recetarios/"): n = A.borrar_recetario(int(ruta.rsplit("/", 1)[1]), e); return self._json({"ok": True, "recetas": n})
             if ruta.startswith("/api/fuentes/"): A.fuente_baja(e, int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True})
+            if ruta == "/api/cookidoo": A.cuenta_cookidoo_borrar(e); return self._json({"ok": True})
             if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
             if ruta.startswith("/api/receta/"):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
@@ -171,12 +177,27 @@ class H(BaseHTTPRequestHandler):
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
             if ruta.startswith("/api/receta/") and ruta.endswith("/cookidoo"):
-                if not CK.permitido(e, A.es_dueno(e)): return self._err("el envío a Cookidoo no está activado para tu usuario", 403)
-                rid = int(ruta.split("/")[3]); r = A.obtener(rid, e)
+                rid = int(ruta.split("/")[3]); r = A.obtener(rid, e); cu = A.cuenta_cookidoo(e)
                 if not r: return self._err("no existe", 404)
-                try: txt = CK.enviar(r)
+                if not cu: return self._err("configura tu cuenta de Cookidoo en Ajustes", 403)
+                if not A.en_thermomix(rid): return self._err("esta receta no está en un recetario de Thermomix", 403)
+                try: txt = CK.enviar(r, {**cu, "clave": CK.descifrar(cu["clave"])})
                 except RuntimeError as x: return self._err("Cookidoo: " + str(x)[:180], 502)
                 A.con().execute("UPDATE recetas SET cookidoo=? WHERE id=?", (time.strftime("%Y-%m-%d %H:%M"), rid)); return self._json({"ok": True, "mensaje": "Enviada a Cookidoo: búscala en «Mis recetas» (recetas creadas).", "detalle": txt})
+            if ruta == "/api/cookidoo":
+                b = self._cuerpo(); cu = A.cuenta_cookidoo(e); ce = str(b.get("email") or "").strip(); cl = str(b.get("clave") or "")
+                if not ce: raise ValueError("indica el correo o teléfono de tu cuenta de Cookidoo")
+                if not cl:
+                    if not cu or cu["email"] != ce: raise ValueError("indica la contraseña")
+                    cl = CK.descifrar(cu["clave"])
+                nueva = {"email": ce, "clave": cl, "pais": str(b.get("pais") or "es"), "idioma": str(b.get("idioma") or "es")}
+                if CK.disponible():
+                    try: CK.probar(nueva)
+                    except RuntimeError as x: return self._err("No he podido entrar en Cookidoo: " + str(x)[:150], 400)
+                A.cuenta_cookidoo_guardar(e, ce, CK.cifrar(cl), nueva["pais"], nueva["idioma"])
+                return self._json({"ok": True, "probada": CK.disponible()})
+            if ruta == "/api/cookidoo/recetarios":
+                ids = self._cuerpo().get("ids"); A.fijar_thermomix(e, ids if isinstance(ids, list) else []); return self._json({"ok": True})
             if ruta.startswith("/api/receta/") and ruta.endswith("/imagen"):
                 rid = int(ruta.split("/")[3])
                 if not A.obtener(rid, e): return self._err("no existe", 404)

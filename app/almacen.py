@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS fuentes(id INTEGER PRIMARY KEY, espacio INTEGER NOT N
 CREATE TABLE IF NOT EXISTS descartadas(espacio INTEGER, did INTEGER, PRIMARY KEY(espacio, did));
 CREATE TABLE IF NOT EXISTS vistas(espacio INTEGER, clave TEXT, PRIMARY KEY(espacio, clave));
 CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
+CREATE TABLE IF NOT EXISTS cookidoo_cuentas(usuario TEXT PRIMARY KEY, email TEXT NOT NULL, clave TEXT NOT NULL, pais TEXT DEFAULT 'es', idioma TEXT DEFAULT 'es');
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
 """
 
@@ -34,7 +35,7 @@ def con():
         for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
-        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0")):
+        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0"), ("recetarios", "thermomix INTEGER DEFAULT 0")):
             try: _C.execute("ALTER TABLE %s ADD COLUMN %s" % (tabla, col))
             except sqlite3.OperationalError: pass
         for tabla in ("descubrir", "descartadas", "vistas", "fuentes"):       # Descubrir pasa de espacio a usuario: lo que había va a su dueño (o al primer miembro)
@@ -332,6 +333,20 @@ def token_usuario(t):
     if not t or not t.startswith("rct_"): return None
     h = hashlib.sha256(t.encode()).hexdigest(); r = con().execute("SELECT usuario FROM tokens WHERE hash=?", (h,)).fetchone()
     if r: con().execute("UPDATE tokens SET ultimo=? WHERE hash=?", (ahora(), h)); return r["usuario"]
+
+def cuenta_cookidoo(email):
+    r = con().execute("SELECT email, clave, pais, idioma FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
+def cuenta_cookidoo_guardar(email, ce, clave_cifrada, pais="es", idioma="es"):
+    con().execute("INSERT OR REPLACE INTO cookidoo_cuentas VALUES(?,?,?,?,?)", (email, ce[:120], clave_cifrada, (pais or "es")[:4].lower(), (idioma or "es")[:4].lower()))
+def cuenta_cookidoo_borrar(email): con().execute("DELETE FROM cookidoo_cuentas WHERE usuario=?", (email,))
+def fijar_thermomix(email, ids):
+    """Marca como «de Thermomix» exactamente esos recetarios genéricos del espacio (los demás quedan sin marca)."""
+    with CERROJO:
+        c = con(); esp = espacio(email); ids = {int(i) for i in ids}
+        c.execute("UPDATE recetarios SET thermomix=0 WHERE espacio=? AND propietario IS NULL", (esp,))
+        for i in ids: c.execute("UPDATE recetarios SET thermomix=1 WHERE id=? AND espacio=? AND propietario IS NULL", (i, esp))
+def en_thermomix(receta_id):
+    return bool(con().execute("SELECT 1 FROM recetario_receta rr JOIN recetarios r ON r.id=rr.recetario_id WHERE rr.receta_id=? AND r.thermomix=1", (receta_id,)).fetchone())
 
 ATAJO_VERSION = 3          # súbela cada vez que cambie el prompt del atajo (y el campo «v» del paso 5 del prompt en index.html, README y docs)
 def token_version(t, v):
