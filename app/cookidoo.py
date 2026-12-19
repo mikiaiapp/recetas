@@ -74,12 +74,17 @@ def _minutos(txt, defecto):
     if h or m: return (int(h.group(1)) * 60 if h else 0) + (int(m.group(1)) if m else 0) or defecto
     return _entero(t, defecto) if re.search(r"\d", t) else defecto
 
+def _exige(texto, marca, que):
+    """Las herramientas del conector devuelven los fallos como texto normal (sin marcar error): se comprueba la frase de éxito y, si no está, se muestra lo que dijo el conector."""
+    if marca.lower() not in (texto or "").lower(): raise RuntimeError("%s: %s" % (que, re.sub(r"\s+", " ", texto or "sin respuesta")[:220]))
+    return texto
+
 def probar(cuenta):
     """Comprueba el acceso a Cookidoo con esa cuenta (lanza RuntimeError si no entra)."""
     if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
     with CERROJO:
         c = MCP(cuenta)
-        try: c.herramienta("connect_to_cookidoo", espera=90)
+        try: _exige(c.herramienta("connect_to_cookidoo", espera=90), "successfully connected", "no he podido entrar en Cookidoo")
         finally: c.cerrar()
 
 def enviar(receta, cuenta):
@@ -91,9 +96,13 @@ def enviar(receta, cuenta):
     with CERROJO:
         c = MCP(cuenta)
         try:
-            c.herramienta("connect_to_cookidoo")
-            esq = c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": "\n".join(re.sub(r"\s+", " ", x).strip() for x in ing), "steps": "\n".join(re.sub(r"\s+", " ", x).strip() for x in pasos), "servings": _entero(receta.get("raciones"), 4, 1, 20),
-                                                                "prep_time": max(5, total // 3), "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."})
-            c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
-            return c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": False}, 180)[:500]
+            _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo")
+            crudo = _exige(c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": "\n".join(re.sub(r"\s+", " ", x).strip() for x in ing),
+                           "steps": "\n".join(re.sub(r"\s+", " ", x).strip() for x in pasos), "servings": _entero(receta.get("raciones"), 4, 1, 20), "prep_time": max(5, total // 3),
+                           "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."}), "validated successfully", "Cookidoo no acepta la receta")
+            esq = crudo[crudo.index("{"):crudo.rindex("}") + 1]                       # el conector rodea el JSON con frases: se pasa solo el JSON
+            previa = c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
+            _exige(previa, '"dry_run": true', "Cookidoo no acepta la receta")
+            fin = _exige(c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": False}, 180), "created successfully", "Cookidoo no ha creado la receta")
+            return re.sub(r"\s+", " ", fin)[:300]
         finally: c.cerrar()
