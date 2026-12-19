@@ -47,10 +47,15 @@ async def principal(e):
                   ("pasos", {"instructions": pasos}),
                   ("raciones", {"yield": {"value": r["raciones"], "unitText": "portion"}}),
                   ("tiempos", {"prepTime": r["prep"] * 60, "cookTime": 0, "totalTime": r["total"] * 60}),
-                  ("notas", {"hints": r.get("notas") or ""})]
+                  ("notas", {"hints": r.get("notas") or ""}),
+                  ("dispositivos", {"tools": ["TM6", "TM7"]})]            # si Cookidoo no admite TM7 en recetas propias lo rechaza y se queda como TM6
+        if r.get("foto"): etapas.append(("foto", r["foto"]))
         for nombre, datos in etapas:
             if nombre == "notas" and not datos["hints"]: continue
-            try: await svc._patch_custom_recipe(rid, datos); hechos.append(nombre)
+            try:
+                if nombre == "foto": await svc.upload_custom_recipe_image(rid, datos)
+                else: await svc._patch_custom_recipe(rid, datos)
+                hechos.append(nombre)
             except Exception as x: fallos[nombre] = str(x)[:260]
             await asyncio.sleep(0.6)
         url = "https://%s/recipes/custom-recipes/%s" % (loc.url.split("/")[2], rid)

@@ -183,8 +183,19 @@ class H(BaseHTTPRequestHandler):
                 if not r: return self._err("no existe", 404)
                 if not cu: return self._err("configura tu cuenta de Cookidoo en Ajustes", 403)
                 if not A.en_thermomix(rid): return self._err("esta receta no está en un recetario de Thermomix", 403)
-                try: txt = CK.enviar(r, {**cu, "clave": CK.descifrar(cu["clave"])})
+                ruta_foto = None
+                if (self._cuerpo(maximo=2000) if int(self.headers.get("Content-Length", "0") or 0) else {}).get("foto"):
+                    b, ct = A.leer_imagen(rid)
+                    if b:
+                        import tempfile
+                        os.makedirs("/tmp/cookidoo-home", exist_ok=True)
+                        with tempfile.NamedTemporaryFile(dir="/tmp/cookidoo-home", suffix=".img", delete=False) as f: f.write(b); ruta_foto = f.name
+                try: txt = CK.enviar(r, {**cu, "clave": CK.descifrar(cu["clave"])}, ruta_foto)
                 except RuntimeError as x: return self._err("Cookidoo: " + str(x)[:700], 502)
+                finally:
+                    if ruta_foto:
+                        try: os.remove(ruta_foto)
+                        except OSError: pass
                 A.con().execute("UPDATE recetas SET cookidoo=? WHERE id=?", (time.strftime("%Y-%m-%d %H:%M"), rid)); return self._json({"ok": True, "mensaje": "Enviada a Cookidoo: búscala en «Mis recetas» (recetas creadas).", "detalle": txt})
             if ruta == "/api/cookidoo":
                 b = self._cuerpo(); cu = A.cuenta_cookidoo(e); ce = str(b.get("email") or "").strip(); cl = str(b.get("clave") or "")

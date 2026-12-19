@@ -141,7 +141,7 @@ def _interprete():
     try: m = re.match(r"#!\s*(\S+)", open(CMD, encoding="utf-8", errors="replace").readline()); return m.group(1) if m else None
     except Exception: return None
 
-def enviar(receta, cuenta):
+def enviar(receta, cuenta, foto=None):
     """Crea la receta en la cuenta de Cookidoo indicada y la rellena (ingredientes, pasos con ajustes de máquina cuando los hay, raciones, tiempos). Devuelve un texto de resultado; lanza RuntimeError si no queda creada y rellena."""
     if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
     ing = [x for x in (_limpio(i, 150) for i in receta.get("ingredientes") or []) if x]; pasos_orig = receta.get("pasos") or []
@@ -154,7 +154,7 @@ def enviar(receta, cuenta):
     entrada = {"email": cuenta["email"], "clave": cuenta["clave"], "pais": _pais(cuenta), "idioma": _idioma(cuenta),
                "receta": {"nombre": _limpio(receta["titulo"], 100) or "Receta", "ingredientes": ing, "pasos": pasos,
                           "raciones": _entero(receta.get("raciones"), 4, 1, 20) if re.search(r"\d", str(receta.get("raciones") or "")) else 4,
-                          "prep": min(total, max(5, total // 3)), "total": total, "notas": ""}}
+                          "prep": min(total, max(5, total // 3)), "total": total, "notas": "", "foto": foto or ""}}
     casa = "/tmp/cookidoo-home"; os.makedirs(casa, exist_ok=True)
     entorno = {k: v for k, v in os.environ.items() if not k.startswith("COOKIDOO_") and k not in ("JWT_SECRET", "GEMINI_API_KEY")}
     with CERROJO:
@@ -166,4 +166,4 @@ def enviar(receta, cuenta):
         det = "; ".join("%s: %s" % (k, v) for k, v in (res.get("fallos") or {}).items())
         raise RuntimeError(res.get("error") or ("Cookidoo rechazó el contenido de la receta (%s)" % (det or "sin detalle")))
     falta = list((res.get("fallos") or {}).keys())
-    return "Receta creada y rellenada en Cookidoo%s (%d pasos con ajustes de la Thermomix)%s" % (": " + res.get("url", "") if res.get("url") else "", res.get("pasos_guiados", 0), ". No se pudo guardar: " + ", ".join(falta) if falta else "")
+    return "Receta creada y rellenada en Cookidoo%s (%d pasos con ajustes de la Thermomix)%s%s" % (": " + res.get("url", "") if res.get("url") else "", res.get("pasos_guiados", 0), " con foto" if "foto" in (res.get("hechos") or []) else "", ". No se pudo guardar: " + ", ".join(falta) if falta else "")
