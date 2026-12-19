@@ -252,7 +252,7 @@ def importar(url, texto, email, recetario=""):
 # ------------------------------------------------------------------ traducción al castellano y unidades del sistema español
 ES = set("de la el los las con y en para una un se al del que por hasta cucharada cucharadita minutos añade mezcla pon cocina hornea deja".split())
 EN = set("the and with to of until in for add mix stir cook bake let then minutes minute cup tbsp tsp oven pan salt pepper until into over".split())
-IMPERIAL = re.compile(r"\b(cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|fl\.? ?oz|sticks?|inch(?:es)?|quarts?|pints?|gallons?)\b|°\s?F\b|\bdegrees? F\b|\bF\b(?=\s*\))", re.I)
+IMPERIAL = re.compile(r"\b(cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|fl\.? ?oz|sticks?|inch(?:es)?|quarts?|pints?|gallons?|tazas?|onzas?|libras?|pulgadas?|galones?)\b|°\s?F\b|\bdegrees? F\b|\bF\b(?=\s*\))", re.I)
 def necesita_adaptar(titulo, ingredientes, pasos):
     """(otro_idioma, unidades_no_españolas) por heurística sobre el texto de la receta."""
     txt = " ".join([titulo or ""] + list(ingredientes or []) + list(pasos or []))
@@ -451,31 +451,40 @@ def _gemini_busqueda(prompt):
     except Exception as e:
         print("[recetas] búsqueda con Gemini:", type(e).__name__, flush=True); return "", []
 
-def _enlaces_de(sitio, dominio, patron, consultas, n=16):
+def _enlaces_de(sitio, dominio, patron, consultas, n=16, prog=None):
     """Enlaces de publicaciones de una plataforma: DuckDuckGo, y si no responde Bing, y si tampoco Gemini con la búsqueda de Google. Devuelve (enlaces, motivo)."""
     corta = [re.sub(r"\s+ingredientes( y preparación)?", "", q).strip() for q in consultas]
     links, motivos = [], []
     for i, q in enumerate(consultas[:2]):
-        if i: time.sleep(6)
+        if i: time.sleep(5)
+        _p(prog, "buscando con DuckDuckGo (%d/%d)…" % (i + 1, min(2, len(consultas))))
         l = re.findall(patron, _buscador(sitio + " " + q)); links += l
     if not links: motivos.append("DuckDuckGo no responde")
     if len(set(links)) < 6:
         for q in corta[:2]:
-            links += re.findall(patron, _bing(sitio + " " + q)); time.sleep(2)
+            _p(prog, "probando con Bing…")
+            links += re.findall(patron, _bing(sitio + " " + q)); time.sleep(1.5)
         if len(set(links)) < 3: motivos.append("Bing no da resultados")
     if len(set(links)) < 6 and CLAVE_IA:
+        _p(prog, "preguntando a Gemini con la búsqueda de Google…")
         texto, uris = _gemini_busqueda("Busca en Google publicaciones concretas de %s con recetas de cocina muy populares sobre: %s. Usa búsquedas como «site:%s %s». Responde solo con las direcciones completas (URL) de las publicaciones, una por línea." % (dominio, corta[0], dominio, corta[0]))
         links += re.findall(patron, texto + "\n" + "\n".join(uris))
         if not re.findall(patron, texto + "\n" + "\n".join(uris)): motivos.append("la búsqueda de Google con Gemini no encontró publicaciones")
     links = list(dict.fromkeys(links))[:n]
     return links, "; ".join(motivos)
 
-def _yt_candidatos(consultas, n=40):
+def _p(prog, txt):
+    if prog:
+        try: prog(txt)
+        except Exception: pass
+
+def _yt_candidatos(consultas, n=40, prog=None):
     """Vídeos de YouTube para esas búsquedas (una o varias), ordenados por visualizaciones y sin repetir."""
     if isinstance(consultas, str): consultas = [consultas]
     vistos, out, hubo = set(), [], False
-    for q in consultas:
-        h = _web("https://www.youtube.com/results?search_query=" + urllib.parse.quote(q) + "&sp=CAM%253D"); time.sleep(0.8)
+    for i, q in enumerate(consultas):
+        _p(prog, "buscando «%s» (%d/%d)…" % (q[:38], i + 1, len(consultas)))
+        h = _web("https://www.youtube.com/results?search_query=" + urllib.parse.quote(q) + "&sp=CAM%253D"); time.sleep(0.5)
         m = re.search(r"var ytInitialData = (\{.*?\});</script>", h, re.S)
         if not m: continue
         hubo = True
@@ -491,6 +500,7 @@ def _yt_candidatos(consultas, n=40):
                 for x in o: rec(x)
         rec(json.loads(m.group(1)))
     if not hubo: raise RuntimeError("YouTube")
+    _p(prog, "✓ %d vídeos encontrados" % len(out))
     return sorted(out, key=lambda x: -x["vistas"])[:n]
 
 def _yt_descripcion(url):
@@ -499,30 +509,40 @@ def _yt_descripcion(url):
     except Exception: return ""
 
 MOTIVOS = {}
-def _ig_candidatos(consultas, n=16):
+def _leer_paginas(links, leer, prog, nombre):
+    """Descarga las páginas públicas de las publicaciones de tres en tres (con una pequeña pausa) e informa del avance."""
+    from concurrent.futures import ThreadPoolExecutor
+    out = []; hechas = [0]
+    def una(u):
+        time.sleep(0.4); r = leer(u); hechas[0] += 1; _p(prog, "leyendo %s %d de %d (popularidad y texto)…" % (nombre, hechas[0], len(links))); return r
+    with ThreadPoolExecutor(max_workers=3) as pool: out = list(pool.map(una, links))
+    return [x for x in out if x]
+
+def _ig_candidatos(consultas, n=16, prog=None):
     """Reels y publicaciones de Instagram; la popularidad son los «me gusta» + comentarios que muestra su página pública."""
-    links, motivo = _enlaces_de("site:instagram.com/reel", "instagram.com", r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p)/[\w-]+", consultas, n)
-    if not links: MOTIVOS["Instagram"] = motivo or "sin resultados"; raise RuntimeError("Instagram")
-    out = []
-    for u in links:
-        p = _web(u.split("?")[0].rstrip("/") + "/", UA); time.sleep(1.2)
-        d = _meta(p, "og:description"); m = re.search(r"([\d.,KkMm]+)\s+likes?,\s+([\d.,KkMm]+)\s+comments?", d)
-        cap = re.search(r':\s*["“](.+)', d, re.S)
-        out.append({"url": u.split("?")[0], "titulo": titulo_post(p, u) or _meta(p, "og:title"), "autor": autor_de(u, p), "likes": _num(m.group(1)) if m else 0, "comentarios": _num(m.group(2)) if m else 0,
-                    "desc": cap.group(1).strip(' "”') if cap else "", "foto": _meta(p, "og:image"), "plataforma": "Instagram"})
+    links, motivo = _enlaces_de("site:instagram.com/reel", "instagram.com", r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p)/[\w-]+", consultas, n, prog)
+    if not links: MOTIVOS["Instagram"] = motivo or "sin resultados"; _p(prog, "✗ " + (motivo or "sin resultados")); raise RuntimeError("Instagram")
+    def leer(u):
+        p = _web(u.split("?")[0].rstrip("/") + "/", UA)
+        d = _meta(p, "og:description"); m = re.search(r"([\d.,KkMm]+)\s+likes?,\s+([\d.,KkMm]+)\s+comments?", d); cap = re.search(r':\s*["“](.+)', d, re.S)
+        return {"url": u.split("?")[0], "titulo": titulo_post(p, u) or _meta(p, "og:title"), "autor": autor_de(u, p), "likes": _num(m.group(1)) if m else 0, "comentarios": _num(m.group(2)) if m else 0,
+                "desc": cap.group(1).strip(' "”') if cap else "", "foto": _meta(p, "og:image"), "plataforma": "Instagram"}
+    out = _leer_paginas(links, leer, prog, "publicación")
+    _p(prog, "✓ %d publicaciones" % len(out))
     return sorted(out, key=lambda x: -(x["likes"] + 3 * x["comentarios"]))
 
-def _tt_candidatos(consultas, n=16):
-    links, motivo = _enlaces_de("site:tiktok.com", "tiktok.com", r"https?://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+", consultas, n)
-    if not links: MOTIVOS["TikTok"] = motivo or "sin resultados"; raise RuntimeError("TikTok")
-    out = []
-    for u in links:
-        p = _web(u); time.sleep(1.2)
+def _tt_candidatos(consultas, n=16, prog=None):
+    links, motivo = _enlaces_de("site:tiktok.com", "tiktok.com", r"https?://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+", consultas, n, prog)
+    if not links: MOTIVOS["TikTok"] = motivo or "sin resultados"; _p(prog, "✗ " + (motivo or "sin resultados")); raise RuntimeError("TikTok")
+    def leer(u):
+        p = _web(u)
         pc, dg = re.search(r'"playCount":(\d+)', p), re.search(r'"diggCount":(\d+)', p); ds = re.search(r'"desc":"((?:[^"\\]|\\.)*)"', p); cv = re.search(r'"(?:originCover|cover)":"(https:[^"]+)"', p)
         try: desc = json.loads('"' + ds.group(1) + '"') if ds else ""
         except Exception: desc = ""
-        foto = cv.group(1).replace("\\u002F", "/") if cv else ""
-        out.append({"url": u, "titulo": desc.split("\n")[0][:90] or "Receta en TikTok", "autor": "@" + re.search(r"tiktok\.com/@([\w.]+)", u).group(1), "vistas": int(pc.group(1)) if pc else 0, "likes": int(dg.group(1)) if dg else 0, "desc": desc, "foto": foto, "plataforma": "TikTok"})
+        return {"url": u, "titulo": desc.split("\n")[0][:90] or "Receta en TikTok", "autor": "@" + re.search(r"tiktok\.com/@([\w.]+)", u).group(1), "vistas": int(pc.group(1)) if pc else 0, "likes": int(dg.group(1)) if dg else 0,
+                "desc": desc, "foto": cv.group(1).replace("\\u002F", "/") if cv else "", "plataforma": "TikTok"}
+    out = _leer_paginas(links, leer, prog, "vídeo")
+    _p(prog, "✓ %d vídeos" % len(out))
     return sorted(out, key=lambda x: -x["vistas"])
 
 TIPOS = {"entrante": "entrante", "primero": "primer plato", "segundo": "segundo plato", "postre": "postre", "carne": "carne", "pescado": "pescado", "marisco": "marisco", "vegetariano": "vegetariana",
@@ -625,11 +645,16 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
     def trabajo():
         n = rev = coin = desc = 0; fallos = []; por_plat = {}; qs = _consultas(inc, tipos); listas = {}
         try:
-            for nombre, fn, etiqueta in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")):
-                if nombre not in plat: continue
-                fase(fase="Buscando en %s las recetas más vistas…" % etiqueta)
-                try: cands = fn(qs)
-                except Exception as x: fallos.append(etiqueta); print("[recetas] descubrir", nombre, type(x).__name__, flush=True); continue
+            from concurrent.futures import ThreadPoolExecutor
+            activas = [(nombre, fn, et) for nombre, fn, et in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")) if nombre in plat]
+            fase(fase="Buscando en %s a la vez…" % ", ".join(et for _, _, et in activas), plat={et: "empezando…" for _, _, et in activas})
+            def buscar(par):
+                nombre, fn, et = par
+                try: return nombre, et, fn(qs, prog=lambda txt, et=et: ACT[esp]["plat"].__setitem__(et, txt)), None
+                except Exception as x: print("[recetas] descubrir", nombre, type(x).__name__, flush=True); return nombre, et, [], x
+            with ThreadPoolExecutor(max_workers=3) as pool: resultados = list(pool.map(buscar, activas))
+            for nombre, et, cands, err in resultados:
+                if err: fallos.append(et); continue
                 libres = []
                 for c in cands:
                     if A.vista(esp, c["url"]): continue
@@ -645,6 +670,7 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                     if listas[nombre]: orden.append(listas[nombre].pop(0))
             coin = len(orden); fase(fase="Leyendo las recetas (ingredientes y pasos)…", total=len(orden))
             def una(c):
+                ACT[esp]["detalle"] = "%s · %s" % (c["plataforma"], (c["titulo"] or "")[:48])
                 try: return c, _propuesta_social(c)
                 except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
             from concurrent.futures import ThreadPoolExecutor
