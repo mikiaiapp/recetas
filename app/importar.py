@@ -628,6 +628,13 @@ def _en_pasos(txt):
     pasos = [x for x in (re.sub(r"\s*#\w+", "", _limpia(l)).strip() for l in txt) if x]
     if len(pasos) == 1 and re.search(r"[.!?]\s+\S", pasos[0]): pasos = [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=\S)", pasos[0]) if x.strip()]
     return [x[:600] for x in pasos][:40]
+def lista_valida(ing, pasos):
+    """Rechaza lo que no es una receta escrita: listas de palabras clave («pizza | papa | …»), hashtags o frases sueltas del título."""
+    todo = list(ing) + list(pasos)
+    if any(x.count("|") >= 2 or x.count("#") >= 2 for x in todo): return False
+    if len(ing) < 2 or not pasos: return False
+    if sum(1 for x in ing if len(x) > 110) > len(ing) // 2: return False
+    return True
 def extraer_basico(texto):
     """(ingredientes, pasos) si el texto trae una sección «Ingredientes» y otra de preparación con contenido; si no, None. No inventa nada: solo recorta lo que está escrito."""
     texto = html.unescape(texto or "").replace("\r", "")
@@ -646,13 +653,13 @@ def extraer_basico(texto):
             if _FIN.search(l.strip()): break
             cuerpo.append(l)
         pasos = _en_pasos(cuerpo); ing = [x[:160] for x in ing][:40]
-        if len(ing) >= 2 and pasos: return ing, pasos
+        if lista_valida(ing, pasos): return ing, pasos
     m = re.search(r"ingredientes?\s*[:\-]?\s*(?P<ing>.{10,900}?)[\s.]*(?:%s)\s*[:\-]?\s*(?P<pas>.{20,2500})" % _CAB_PRE, re.sub(r"[ \t]*\n+[ \t]*", " \n ", texto).strip(), re.I | re.S)   # todo en una línea (pies de Instagram)
     if m:
         ing = [x.strip(" .") for x in re.split(r"[,;\n]", m.group("ing")) if x.strip(" .")]
         cuerpo = re.split(r"\s#|https?://|suscr[ií]b|s[ií]gueme|@\w+", m.group("pas"), 1, flags=re.I)[0]
         pasos = _en_pasos(cuerpo.split("\n"))
-        if len(ing) >= 2 and pasos: return [x[:160] for x in ing][:40], pasos
+        if lista_valida(ing, pasos): return [x[:160] for x in ing][:40], pasos
     return None
 
 # ---- foto representativa del plato
@@ -705,6 +712,7 @@ def _propuesta_social(c):
     if c["plataforma"] == "YouTube": desc = _yt_descripcion(c["url"]) or desc
     e = {"titulo": c["titulo"], "url": c["url"], "desc": desc, "autor": c["autor"]}
     d = _receta_de_entrada(e) if (CLAVE_IA and len(desc) > 60) else None
+    if d and not lista_valida(d.get("ing") or [], d.get("steps") or []): d = None
     if not d:
         b = extraer_basico(desc)
         if not b: return None
@@ -715,10 +723,11 @@ def _propuesta_social(c):
             "stats": {k: c[k] for k in ("vistas", "likes", "comentarios") if c.get(k)}, "type": "", "course": "", "sinHorno": False, "time": "", "why": "", "ing": [], "steps": [], "note": ""}
     base.update({k: d[k] for k in ("type", "course", "sinHorno", "time", "ing", "steps", "adaptada", "original") if k in d and d[k] not in (None, "")})
     f = c.get("foto") or ""
-    if f and c["plataforma"] != "YouTube":                  # las miniaturas de Instagram y TikTok caducan: se guardan en el servidor
+    if f and c["plataforma"] == "YouTube": base["foto"] = f
+    elif f:                  # las miniaturas de Instagram y TikTok caducan: se guardan en el servidor
         h = A.guardar_foto_descubrir(c["url"], descargar_bytes(f))
         f = ("/dimg/" + h) if h else ""
-    if f: base["foto"] = f
+        if f: base["foto"] = f
     return base
 
 def _terminos(palabras):

@@ -162,3 +162,7 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 ---
 
 <p align="center">Hecho con 🧡 para no volver a perder una receta.</p>
+
+
+- **Deslizar en todas partes**: en las listas y dentro de cada receta, **→** reubica/guarda en un recetario y **←** elimina/descarta (con confirmación). La cabecera fija de cada pantalla lo recuerda; dentro de una receta solo queda el botón «← Volver».
+- Las propuestas de Descubrir usan el mismo formato de tarjeta que las recetas guardadas (con la miniatura del vídeo) y solo se aceptan si traen una receta escrita válida (se descartan listas de palabras clave).
