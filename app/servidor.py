@@ -171,6 +171,8 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._err("no existe", 404)
                 I.localizar_imagen(rid); return self._json({"ok": True, "imagen": (A.obtener(rid, e) or {}).get("imagen", "")})
             if ruta == "/api/recetarios": return self._json({"ok": True, "id": A.crear_generico((b := self._cuerpo()).get("nombre"), e, b.get("padre"))})
+            if ruta.startswith("/api/descubrir/") and ruta.endswith("/foto"):
+                return self._json({"ok": True, "foto": I.refinar_foto(int(ruta.split("/")[3]), e)})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/descartar"):
                 A.descartar(int(ruta.split("/")[3]), e); return self._json({"ok": True})
             if ruta.startswith("/api/descubrir/") and ruta.endswith("/guardar"):

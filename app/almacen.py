@@ -536,3 +536,11 @@ def leer_foto_descubrir(h):
             if f.split(".")[0] == h:
                 b = open(os.path.join(DIR_IMG_D, f), "rb").read(); return b, _tipo_imagen(b)[1]
     return None, None
+
+def descubrir_datos(did, email):
+    r = con().execute("SELECT datos FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, espacio(email))).fetchone()
+    return json.loads(r["datos"]) if r else None
+def descubrir_actualizar(did, email, campos):
+    d = descubrir_datos(did, email)
+    if d is None: return False
+    d.update(campos); con().execute("UPDATE descubrir SET datos=? WHERE id=?", (json.dumps(d, ensure_ascii=False), did)); return True

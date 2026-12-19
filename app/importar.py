@@ -237,7 +237,7 @@ def ia(texto, url):
     if not CLAVE_IA: return None
     consigna = ("Eres un extractor de recetas. Del texto siguiente (pie de un vídeo o página de cocina, en cualquier idioma) extrae la receta EN ESPAÑOL. "
                 "Usa SOLO lo que aparece en el texto; no inventes ingredientes, cantidades ni pasos. Si no hay receta, devuelve ingredientes y pasos vacíos. "
-                'Responde únicamente JSON con las claves: titulo, ingredientes (lista de textos), pasos (lista de textos), tiempo, raciones, tipo ("salado" o "dulce"), '
+                'Responde únicamente JSON con las claves: titulo (el NOMBRE DEL PLATO en pocas palabras, por ejemplo «Verduras asadas con queso feta» o «Tarta de queso al horno»; NO el título de la publicación, sin emojis, sin hashtags, sin frases como «la única receta que necesitas» ni llamadas a la acción), ingredientes (lista de textos), pasos (lista de textos), tiempo, raciones, tipo ("salado" o "dulce"), '
                 'plato ("entrante","primero","segundo","postre" u otro vacío), sin_horno (true/false).\n\nEnlace: %s\n\nTexto:\n%s' % (url, texto[:12000]))
     return _gemini(consigna)
 
@@ -494,7 +494,7 @@ def _yt_candidatos(consultas, n=40, prog=None):
                 if v and v.get("videoId") and v["videoId"] not in vistos:
                     vistos.add(v["videoId"])
                     out.append({"url": "https://www.youtube.com/watch?v=" + v["videoId"], "titulo": "".join(x.get("text", "") for x in v.get("title", {}).get("runs", [])), "autor": "".join(x.get("text", "") for x in (v.get("ownerText") or {}).get("runs", [])),
-                                "vistas": _num((v.get("viewCountText") or {}).get("simpleText", "")), "foto": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % v["videoId"], "plataforma": "YouTube"})
+                                "vistas": _num((v.get("viewCountText") or {}).get("simpleText", "")), "foto": "https://i.ytimg.com/vi/%s/hqdefault.jpg" % v["videoId"], "plataforma": "YouTube"})
                 for x in o.values(): rec(x)
             elif isinstance(o, list):
                 for x in o: rec(x)
@@ -588,6 +588,44 @@ def extraer_basico(texto):
         pasos = _en_pasos(cuerpo.split("\n"))
         if len(ing) >= 2 and pasos: return [x[:160] for x in ing][:40], pasos
     return None
+
+# ---- foto representativa del plato
+def _gemini_vision(prompt, imagenes):
+    """Gemini con imágenes (lista de bytes JPEG/PNG/WebP); devuelve el JSON de la respuesta o None."""
+    if not CLAVE_IA or not imagenes: return None
+    partes = [{"text": prompt}] + [{"inline_data": {"mime_type": A._tipo_imagen(b)[1] or "image/jpeg", "data": base64.b64encode(b).decode()}} for b in imagenes]
+    try:
+        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": partes}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        d = json.loads(json.load(urllib.request.urlopen(r, timeout=60))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
+    except Exception as e:
+        print("[recetas] visión:", type(e).__name__, flush=True); return None
+
+def refinar_foto(did, email):
+    """Elige la mejor foto del plato terminado para una propuesta de Descubrir: en YouTube, entre la miniatura en máxima calidad y tres fotogramas del vídeo; con IA, la que mejor enseña el plato
+    (sin personas en primer plano ni texto encima). Se hace una sola vez, al abrir la propuesta. Devuelve la ruta de la foto o ''."""
+    d = A.descubrir_datos(did, email)
+    if not d or d.get("foto_ok"): return (d or {}).get("foto", "")
+    cands = []
+    m = re.search(r"(?:v=|youtu\.be/|shorts/)([\w-]{6,})", d.get("url") or "")
+    if m:
+        v = m.group(1)
+        for nombre in ("maxresdefault", "hqdefault", "sd1", "sd2", "sd3"):                 # portada en máxima calidad y tres fotogramas del vídeo (25 %, 50 % y 75 %)
+            if nombre == "hqdefault" and cands and cands[0][0] == "maxresdefault": continue
+            b = descargar_bytes("https://i.ytimg.com/vi/%s/%s.jpg" % (v, nombre))
+            if b and len(b) > 4000: cands.append((nombre, b))
+    elif (d.get("foto") or "").startswith("/dimg/"):
+        b, _ = A.leer_foto_descubrir(d["foto"].rsplit("/", 1)[1])
+        if b: cands.append(("portada", b))
+    if not cands: return d.get("foto", "")
+    elegida = cands[0][1]
+    if CLAVE_IA and len(cands) > 1:
+        r = _gemini_vision("Estas %d imágenes son fotogramas y portadas de un vídeo de cocina titulado «%s». Elige la que mejor muestra el PLATO TERMINADO o apetecible (nítida, sin personas en primer plano ni texto superpuesto). Responde solo JSON: {\"mejor\": número de la imagen empezando en 1}." % (len(cands), (d.get("title") or "")[:80]), [b for _, b in cands[:4]])
+        try: elegida = cands[max(0, min(len(cands[:4]) - 1, int(r["mejor"]) - 1))][1]
+        except Exception: pass
+    h = A.guardar_foto_descubrir((d.get("url") or d.get("id") or "") + "#hq", elegida)
+    if h: A.descubrir_actualizar(did, email, {"foto": "/dimg/" + h, "foto_ok": True}); return "/dimg/" + h
+    return d.get("foto", "")
 
 COCINA = re.compile(r"receta|cocin|ingrediente|prepar|casero|casera|paso a paso|f[aá]cil|r[aá]pid|aperitivo|entrante|postre|tarta|pastel|men[uú]|canap[eé]|plato|salsa|horno|sart[eé]n|thermomix|airfryer|freidora|guiso|croqueta|bizcocho|galleta|ensalada", re.I)
 def parece_receta(c):
