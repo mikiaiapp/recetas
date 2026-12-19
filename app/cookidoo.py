@@ -1,7 +1,7 @@
 """Envío de recetas a Cookidoo a través del servidor MCP no oficial «cookidoo-mcp» (https://github.com/vitaliemiron/cookidoo-mcp), que se lanza como subproceso (stdio).
 Cada usuario guarda su cuenta en Ajustes (contraseña cifrada con una clave derivada de JWT_SECRET; nunca se devuelve al navegador). Solo crea una receta propia nueva (nunca modifica ni borra nada de la cuenta);
 primero la valida con dry_run y después la sube."""
-import base64, hashlib, hmac, json, os, re, shutil, subprocess, threading, queue, time
+import base64, hashlib, hmac, json, os, re, shutil, subprocess, tempfile, threading, queue, time
 
 CMD = shutil.which("cookidoo-mcp")
 CERROJO = threading.Lock()
@@ -29,8 +29,10 @@ class MCP:
     """Cliente mínimo del protocolo MCP sobre stdio (JSON-RPC, un mensaje por línea)."""
     def __init__(self, cuenta):
         entorno = {k: v for k, v in os.environ.items() if not k.startswith("COOKIDOO_") and k not in ("JWT_SECRET", "GEMINI_API_KEY")}
-        self.p = subprocess.Popen([CMD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
-                                  env={**entorno, "COOKIDOO_EMAIL": cuenta["email"], "COOKIDOO_PASSWORD": cuenta["clave"], "COOKIDOO_COUNTRY": cuenta.get("pais") or "es", "COOKIDOO_LANGUAGE": cuenta.get("idioma") or "es"})
+        casa = "/tmp/cookidoo-home"; os.makedirs(casa, exist_ok=True)         # HOME escribible (el proceso corre sin privilegios y HOME puede apuntar a /root)
+        self.err = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+        self.p = subprocess.Popen([CMD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True, bufsize=1, cwd=casa,
+                                  env={**entorno, "HOME": casa, "XDG_CACHE_HOME": casa + "/c", "XDG_CONFIG_HOME": casa + "/f", "XDG_DATA_HOME": casa + "/d", "PYTHONUNBUFFERED": "1", "FASTMCP_SHOW_CLI_BANNER": "false", "NO_COLOR": "1", "COOKIDOO_EMAIL": cuenta["email"], "COOKIDOO_PASSWORD": cuenta["clave"], "COOKIDOO_COUNTRY": cuenta.get("pais") or "es", "COOKIDOO_LANGUAGE": cuenta.get("idioma") or "es"})
         self.q = queue.Queue(); self.n = 0
         threading.Thread(target=self._leer, daemon=True).start()
         self.llamar("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "recetas", "version": "1"}}, 60)
@@ -40,13 +42,18 @@ class MCP:
             try: self.q.put(json.loads(l))
             except Exception: pass
         self.q.put(None)
+    def _motivo(self):
+        try:
+            self.p.wait(timeout=3); self.err.seek(0); t = re.sub(r"\s+", " ", self.err.read()).strip()[-280:]
+            return " (código %s%s)" % (self.p.returncode, ": " + t if t else "")
+        except Exception: return ""
     def _enviar(self, m): self.p.stdin.write(json.dumps(m) + "\n"); self.p.stdin.flush()
     def llamar(self, metodo, params, espera=90):
         self.n += 1; i = self.n; self._enviar({"jsonrpc": "2.0", "id": i, "method": metodo, "params": params}); fin = time.time() + espera
         while True:
             try: m = self.q.get(timeout=max(1, fin - time.time()))
             except queue.Empty: raise RuntimeError("Cookidoo no responde")
-            if m is None: raise RuntimeError("el conector de Cookidoo se ha cerrado")
+            if m is None: raise RuntimeError("el conector de Cookidoo se ha cerrado" + self._motivo())
             if m.get("id") == i:
                 if "error" in m: raise RuntimeError(str(m["error"].get("message") or m["error"])[:200])
                 return m.get("result") or {}
