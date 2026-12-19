@@ -99,7 +99,7 @@ class H(BaseHTTPRequestHandler):
                 if not A.obtener(rid, e): return self._resp(404, "no encontrado", "text/plain")
                 b, ct = A.leer_imagen(rid)
                 return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
-            if ruta == "/api/estado": return self._json({"ok": True, "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else "", "datos": _datos_info()})
+            if ruta == "/api/estado": return self._json({"ok": True, "atajo_desactualizado": A.atajo_desactualizado(e), "ia": bool(I.CLAVE_IA), "modelo": I.MODELO if I.CLAVE_IA else "", "datos": _datos_info()})
             if ruta == "/api/fuentes": return self._json({"ok": True, "fuentes": A.fuentes(e)})
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
@@ -160,6 +160,7 @@ class H(BaseHTTPRequestHandler):
                     m = re.search(r"https?://\S+", texto); url = m.group(0) if m else ""
                 url = url.split()[0] if url else ""
                 if not url and not texto: raise ValueError("el atajo no ha enviado ni enlace ni texto (campos recibidos: %s). Revisa en el atajo el cuerpo de la solicitud: «texto» debe ser la variable «Texto» (la entrada compartida)." % (", ".join(sorted(map(str, d)))[:80] or "ninguno"))
+                A.token_version(self.headers.get("Authorization", "")[7:].strip(), d.get("v"))
                 r, nueva, msg = I.importar(url, texto, e, d.get("recetario") or "")
                 return self._json({"ok": True, "nueva": nueva, "mensaje": msg, "estado": r["estado"], "titulo": r["titulo"], "id": r["id"], "abrir": (U.URL or "") + "/?receta=%s" % r["id"]})
             if ruta == "/api/migrar":

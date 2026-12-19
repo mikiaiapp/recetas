@@ -34,7 +34,7 @@ def con():
         for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
-        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER")):
+        for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0")):
             try: _C.execute("ALTER TABLE %s ADD COLUMN %s" % (tabla, col))
             except sqlite3.OperationalError: pass
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
@@ -319,7 +319,7 @@ def estrella(did, email):
 def token_nuevo(email, nombre):
     import hashlib, secrets
     t = "rct_" + secrets.token_urlsafe(32); h = hashlib.sha256(t.encode()).hexdigest()
-    con().execute("INSERT INTO tokens VALUES(?,?,?,?,NULL)", (h, email, (nombre or "Atajo del iPhone")[:60], ahora())); return t
+    con().execute("INSERT INTO tokens(hash,usuario,nombre,creado,ultimo) VALUES(?,?,?,?,NULL)", (h, email, (nombre or "Atajo del iPhone")[:60], ahora())); return t
 
 def token_usuario(t):
     import hashlib
@@ -327,6 +327,16 @@ def token_usuario(t):
     h = hashlib.sha256(t.encode()).hexdigest(); r = con().execute("SELECT usuario FROM tokens WHERE hash=?", (h,)).fetchone()
     if r: con().execute("UPDATE tokens SET ultimo=? WHERE hash=?", (ahora(), h)); return r["usuario"]
 
+ATAJO_VERSION = 3          # súbela cada vez que cambie el prompt del atajo (y el campo «v» del paso 5 del prompt en index.html, README y docs)
+def token_version(t, v):
+    import hashlib
+    try: v = int(v)
+    except Exception: v = 0
+    con().execute("UPDATE tokens SET atajo=? WHERE hash=? AND COALESCE(atajo,0)<?", (v, hashlib.sha256((t or "").encode()).hexdigest(), v))
+def atajo_desactualizado(email):
+    """True si el usuario tiene clave del atajo y ninguna de sus claves ha usado la versión actual del atajo."""
+    v = [r[0] or 0 for r in con().execute("SELECT atajo FROM tokens WHERE usuario=?", (email,))]
+    return bool(v) and max(v) < ATAJO_VERSION
 def tokens(email): return [dict(r) | {"id": r["hash"][:10]} for r in con().execute("SELECT hash,nombre,creado,ultimo FROM tokens WHERE usuario=?", (email,))]
 def token_borrar(email, tid): con().execute("DELETE FROM tokens WHERE usuario=? AND substr(hash,1,10)=?", (email, tid))
 

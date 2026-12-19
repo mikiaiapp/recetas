@@ -115,7 +115,7 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con dos campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea).
+   - Cuerpo de la solicitud: JSON con tres campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea) y «v» = 3 (la versión del atajo; no la cambies).
 6. «Obtener diccionario de» el contenido de la URL.
 7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
 8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
@@ -168,3 +168,5 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 - **Cabecera centrada y tarjetas superiores con volumen e icono (por clasificar · recetarios · recetas).**
 - **Deslizar en todas partes**: en las listas y dentro de cada receta, **→** reubica/guarda en un recetario y **←** elimina/descarta (con confirmación). La cabecera fija de cada pantalla lo recuerda; dentro de una receta solo queda el botón «← Volver».
 - Las propuestas de Descubrir usan el mismo formato de tarjeta que las recetas guardadas (con la miniatura del vídeo) y solo se aceptan si traen una receta escrita válida (se descartan listas de palabras clave).
+
+> **Versión del atajo:** el atajo envía su versión (`v`) al guardar. Si cambia el prompt del atajo hay que subir `ATAJO_VERSION` (`almacen.py`) y el valor de `v` del prompt; la app avisa al entrar a quien tenga una clave cuyo atajo no use la versión actual.
