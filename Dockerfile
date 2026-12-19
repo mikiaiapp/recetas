@@ -1,6 +1,7 @@
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir webauthn==3.0.1 \
+ && (pip install --no-cache-dir cookidoo-mcp || echo 'cookidoo-mcp no instalado: el envío a Cookidoo quedará desactivado') \
  && useradd -r -u 10001 -m recetas && mkdir /data && chown recetas /data
 WORKDIR /app
 COPY app/ /app/

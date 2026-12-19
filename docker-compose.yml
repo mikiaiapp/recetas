@@ -26,4 +26,10 @@ services:
       # IA para extraer recetas de enlaces (opcional: sin clave solo se guarda el enlace)
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - RECETAS_IA_MODELO=${RECETAS_IA_MODELO:-gemini-2.5-flash}
+      # Cookidoo (opcional): crear recetas propias en tu cuenta de Cookidoo para cocinarlas en la Thermomix. Solo en variables del stack, nunca en el repositorio
+      - COOKIDOO_EMAIL=${COOKIDOO_EMAIL:-}
+      - COOKIDOO_PASSWORD=${COOKIDOO_PASSWORD:-}
+      - COOKIDOO_USUARIOS=${COOKIDOO_USUARIOS:-}      # correos autorizados, separados por comas (vacío = solo el dueño del espacio)
+      - COOKIDOO_COUNTRY=${COOKIDOO_COUNTRY:-es}
+      - COOKIDOO_LANGUAGE=${COOKIDOO_LANGUAGE:-es}
       - TZ=${TZ:-Europe/Madrid}

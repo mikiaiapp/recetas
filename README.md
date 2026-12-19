@@ -171,3 +171,7 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 - Las propuestas de Descubrir usan el mismo formato de tarjeta que las recetas guardadas (con la miniatura del vídeo) y solo se aceptan si traen una receta escrita válida (se descartan listas de palabras clave).
 
 > **Versión del atajo:** el atajo envía su versión (`v`) al guardar. Si cambia el prompt del atajo hay que subir `ATAJO_VERSION` (`almacen.py`) y el valor de `v` del prompt; la app avisa al entrar a quien tenga una clave cuyo atajo no use la versión actual.
+
+## Enviar una receta a Cookidoo (opcional, experimental)
+En la ficha de una receta con ingredientes y pasos aparece **Enviar a Cookidoo** si está configurado. Crea una **receta propia nueva** en tu cuenta de Cookidoo (nunca modifica ni borra nada) para cocinarla en la Thermomix TM6/TM7 con Guided Cooking. Usa el servidor MCP no oficial [`cookidoo-mcp`](https://github.com/vitaliemiron/cookidoo-mcp), instalado en la imagen, que se lanza como subproceso; primero valida (`dry_run`) y después sube.
+Variables del stack (nunca en el repositorio): `COOKIDOO_EMAIL`, `COOKIDOO_PASSWORD`, opcionalmente `COOKIDOO_USUARIOS` (correos autorizados; vacío = solo el dueño del espacio), `COOKIDOO_COUNTRY` y `COOKIDOO_LANGUAGE` (por defecto `es`). Es una integración no oficial: puede dejar de funcionar si Cookidoo cambia, y por ahora la receta llega como texto, sin ajustes de máquina (temperatura, velocidad y tiempo).

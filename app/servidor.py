@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Servidor de «Recetas»: recetario compartido con usuarios (2FA obligatorio, claves de acceso, registro solo por invitación; ver usuarios.py).
 Solo biblioteca estándar de Python (más «webauthn» para las claves de acceso). Si faltan APP_URL o JWT_SECRET (o, con registro cerrado, ALLOWED_EMAILS) no arranca."""
-import json, os, re, sys, urllib.parse
+import json, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import usuarios as U, almacen as A, importar as I
+import usuarios as U, almacen as A, importar as I, cookidoo as CK
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
@@ -91,7 +91,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
-                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA)}) if r else self._err("no existe", 404)
+                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": CK.permitido(e, A.es_dueno(e))}) if r else self._err("no existe", 404)
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
@@ -170,6 +170,13 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/cookidoo"):
+                if not CK.permitido(e, A.es_dueno(e)): return self._err("el envío a Cookidoo no está activado para tu usuario", 403)
+                rid = int(ruta.split("/")[3]); r = A.obtener(rid, e)
+                if not r: return self._err("no existe", 404)
+                try: txt = CK.enviar(r)
+                except RuntimeError as x: return self._err("Cookidoo: " + str(x)[:180], 502)
+                A.con().execute("UPDATE recetas SET cookidoo=? WHERE id=?", (time.strftime("%Y-%m-%d %H:%M"), rid)); return self._json({"ok": True, "mensaje": "Enviada a Cookidoo: búscala en «Mis recetas» (recetas creadas).", "detalle": txt})
             if ruta.startswith("/api/receta/") and ruta.endswith("/imagen"):
                 rid = int(ruta.split("/")[3])
                 if not A.obtener(rid, e): return self._err("no existe", 404)
