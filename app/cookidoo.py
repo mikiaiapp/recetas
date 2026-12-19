@@ -72,6 +72,11 @@ class MCP:
         try: self.p.stdin.close(); self.p.terminate()
         except Exception: pass
 
+_RARO = re.compile("[\U00010000-\U0010FFFF\u2190-\u2BFF\u2600-\u27BF\uFE00-\uFE0F\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFFF0-\uFFFF\x00-\x08\x0b-\x1f]")
+def _limpio(t, n):
+    """Texto apto para Cookidoo: sin emojis ni símbolos raros, una sola línea y con largo acotado."""
+    t = re.sub(r"\s+", " ", _RARO.sub("", str(t))).strip()
+    return t if len(t) <= n else t[:n - 1].rsplit(" ", 1)[0] + "…"
 def _entero(txt, defecto, minimo=1, maximo=999):
     m = re.search(r"\d+", str(txt or "")); v = int(m.group(0)) if m else defecto
     return max(minimo, min(maximo, v))
@@ -82,7 +87,7 @@ def _minutos(txt, defecto):
 
 def _exige(texto, marca, que):
     """Las herramientas del conector devuelven los fallos como texto normal (sin marcar error): se comprueba la frase de éxito y, si no está, se muestra lo que dijo el conector."""
-    if marca.lower() not in (texto or "").lower(): raise RuntimeError("%s: %s" % (que, re.sub(r"\s+", " ", texto or "sin respuesta")[:220]))
+    if marca.lower() not in (texto or "").lower(): raise RuntimeError("%s: %s" % (que, re.sub(r"\s+", " ", texto or "sin respuesta")[:700]))
     return texto
 
 def probar(cuenta):
@@ -103,8 +108,8 @@ def enviar(receta, cuenta):
         c = MCP(cuenta)
         try:
             _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo")
-            crudo = _exige(c.herramienta("generate_recipe_structure", {"name": str(receta["titulo"])[:120], "ingredients": "\n".join(re.sub(r"\s+", " ", x).strip() for x in ing),
-                           "steps": "\n".join(re.sub(r"\s+", " ", x).strip() for x in pasos), "servings": _entero(receta.get("raciones"), 4, 1, 20), "prep_time": max(5, total // 3),
+            crudo = _exige(c.herramienta("generate_recipe_structure", {"name": _limpio(receta["titulo"], 100) or "Receta", "ingredients": "\n".join(filter(None, (_limpio(x, 150) for x in ing))),
+                           "steps": "\n".join(filter(None, (_limpio(x, 500) for x in pasos))), "servings": _entero(receta.get("raciones"), 4, 1, 20), "prep_time": max(5, total // 3),
                            "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."}), "validated successfully", "Cookidoo no acepta la receta")
             esq = crudo[crudo.index("{"):crudo.rindex("}") + 1]                       # el conector rodea el JSON con frases: se pasa solo el JSON
             previa = c.herramienta("upload_custom_recipe", {"recipe_json": esq, "dry_run": True})              # primero se valida
