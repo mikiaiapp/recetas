@@ -809,13 +809,13 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
     """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro y los tipos de plato elegidos o, sin ellos, la época del año) y añade a
     Descubrir hasta 30 propuestas nuevas CON RECETA ESCRITA (ingredientes y pasos: los lee la IA o, si no hay, el lector básico), que no estén ya guardadas ni vistas y repartidas entre las
     plataformas; además lee las fuentes propias del espacio, si las hay. Publica su progreso (fase, leídas, nuevas). Solo se ejecuta cuando el usuario lo pide; 1 minuto de espera entre búsquedas."""
-    esp = A.espacio(email); est = ACT.get(esp, {}); inc, exc = _terminos(palabras)
+    esp = A.espacio(email); amb = A.amb(email); est = ACT.get(amb, {}); inc, exc = _terminos(palabras)
     plat = [p for p in (plataformas or ["youtube", "instagram", "tiktok"]) if p in ("youtube", "instagram", "tiktok")] or ["youtube", "instagram", "tiktok"]
     tipos = [x for x in (tipos or []) if x in TIPOS]
     if est.get("corre"): return {"estado": "en_curso"}
     if est.get("fin") and time.time() - est["fin"] < 60: return {"estado": "espera", "minutos": 1}
-    ACT[esp] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}, "fase": "Preparando la búsqueda…", "objetivo": OBJETIVO, "leidas": 0, "total": 0, "descartadas": 0}
-    def fase(**k): ACT[esp].update(k)
+    ACT[amb] = {"corre": True, "nuevas": 0, "revisadas": 0, "coinciden": 0, "fallos": [], "por": {}, "fase": "Preparando la búsqueda…", "objetivo": OBJETIVO, "leidas": 0, "total": 0, "descartadas": 0}
+    def fase(**k): ACT[amb].update(k)
     def trabajo():
         n = rev = coin = desc = 0; fallos = []; por_plat = {}; t0 = time.time()
         try:
@@ -827,18 +827,18 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                 fase(fase="Buscando en %s a la vez…" % ", ".join(et for _, _, et in activas), plat={et: "empezando…" for _, _, et in activas})
                 def buscar(par):
                     nombre, fn, et = par
-                    try: return nombre, et, fn(qs, prog=lambda txt, et=et: ACT[esp]["plat"].__setitem__(et, txt)), None
+                    try: return nombre, et, fn(qs, prog=lambda txt, et=et: ACT[amb]["plat"].__setitem__(et, txt)), None
                     except Exception as x: print("[recetas] descubrir", nombre, type(x).__name__, flush=True); return nombre, et, [], x
                 with ThreadPoolExecutor(max_workers=3) as pool: resultados = list(pool.map(buscar, activas))
                 for nombre, et, cands, err in resultados:
                     if err: fallos.append(et); continue
                     libres = []
                     for c in cands:
-                        if A.vista(esp, c["url"]): continue
+                        if A.vista(esp, amb, c["url"]): continue
                         rev += 1
                         if exc and not _coincide(c["titulo"] + " " + (c.get("desc") or ""), [], exc): continue
-                        if not parece_receta(c): A.marcar_vista(esp, c["url"]); continue
-                        if A.repetida(esp, c["url"], c["autor"], c["titulo"]): A.marcar_vista(esp, c["url"]); continue
+                        if not parece_receta(c): A.marcar_vista(amb, c["url"]); continue
+                        if A.repetida(esp, amb, c["url"], c["autor"], c["titulo"]): A.marcar_vista(amb, c["url"]); continue
                         libres.append(c)
                     listas[nombre] = libres
                 orden = []                                                   # reparto por turnos entre plataformas; lo que no aporta una lo ocupan las otras
@@ -847,7 +847,7 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                         if listas[nombre]: orden.append(listas[nombre].pop(0))
                 coin += len(orden); fase(fase="Leyendo las recetas (ingredientes y pasos)…", total=len(orden), leidas=0)
                 def una(c):
-                    ACT[esp]["detalle"] = "%s · %s" % (c["plataforma"], (c["titulo"] or "")[:48])
+                    ACT[amb]["detalle"] = "%s · %s" % (c["plataforma"], (c["titulo"] or "")[:48])
                     try: return c, _propuesta_social(c)
                     except Exception as x: print("[recetas] propuesta", type(x).__name__, flush=True); return c, None
                 from concurrent.futures import ThreadPoolExecutor
@@ -855,28 +855,28 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                     for k in range(0, len(orden), 8):                        # por tandas de 8, hasta reunir 30 con receta completa
                         if n >= OBJETIVO: break
                         for c, d in pool.map(una, orden[k:k + 8]):
-                            ACT[esp]["leidas"] += 1
+                            ACT[amb]["leidas"] += 1
                             if n >= OBJETIVO: continue
-                            A.marcar_vista(esp, c["url"])
-                            if not d: desc += 1; ACT[esp]["descartadas"] = desc; continue         # sin receta escrita: no se propone
-                            if not A.repetida(esp, c["url"], d["author"], d["title"]):
-                                A.descubrir_nuevo(esp, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[esp]["nuevas"] = n; ACT[esp]["por"] = dict(por_plat)
+                            A.marcar_vista(amb, c["url"])
+                            if not d: desc += 1; ACT[amb]["descartadas"] = desc; continue         # sin receta escrita: no se propone
+                            if not A.repetida(esp, amb, c["url"], d["author"], d["title"]):
+                                A.descubrir_nuevo(amb, c["url"], d); n += 1; por_plat[c["plataforma"]] = por_plat.get(c["plataforma"], 0) + 1; ACT[amb]["nuevas"] = n; ACT[amb]["por"] = dict(por_plat)
 
             for r in range(4):                                       # hasta 4 rondas con variantes de búsqueda, hasta reunir el objetivo (o 8 minutos)
                 if n >= OBJETIVO or time.time() - t0 > 480: break
-                fase(fase="Buscando (ronda %d)…" % (r + 1) if r else ACT[esp].get("fase", ""))
+                fase(fase="Buscando (ronda %d)…" % (r + 1) if r else ACT[amb].get("fase", ""))
                 ronda(_consultas(inc, tipos, r))
             if A.fuentes(email): fase(fase="Leyendo tus fuentes propias…")
             for f in A.fuentes(email):                  # fuentes propias (opcionales): canales y blogs que el usuario haya añadido
                 for e in leer_feed(_get(f["feed"]))[1][:(30 if (inc or exc) else 8)]:
-                    if A.vista(esp, e["url"]): continue
+                    if A.vista(esp, amb, e["url"]): continue
                     rev += 1
                     if (inc or exc) and not _coincide(e["titulo"] + " " + re.sub(r"<[^>]+>", " ", html.unescape(e["desc"])), inc, exc): continue
-                    coin += 1; A.marcar_vista(esp, e["url"])
-                    if A.repetida(esp, e["url"], e["autor"], e["titulo"]): continue
+                    coin += 1; A.marcar_vista(amb, e["url"])
+                    if A.repetida(esp, amb, e["url"], e["autor"], e["titulo"]): continue
                     d = _receta_de_entrada(e)
-                    if d and not A.repetida(esp, e["url"], d["author"], d["title"]): A.descubrir_nuevo(esp, e["url"], d); n += 1; por_plat["Fuentes propias"] = por_plat.get("Fuentes propias", 0) + 1
+                    if d and not A.repetida(esp, amb, e["url"], d["author"], d["title"]): A.descubrir_nuevo(amb, e["url"], d); n += 1; por_plat["Fuentes propias"] = por_plat.get("Fuentes propias", 0) + 1
         except Exception as x: print("[recetas] actualizar:", type(x).__name__, str(x)[:80], flush=True)
-        fallos = sorted(set(fallos)); ACT[esp] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "motivos": {k: MOTIVOS.get(k, "") for k in fallos}, "por": por_plat, "descartadas": desc, "objetivo": OBJETIVO, "fin": time.time()}
+        fallos = sorted(set(fallos)); ACT[amb] = {"corre": False, "nuevas": n, "revisadas": rev, "coinciden": coin, "fallos": fallos, "motivos": {k: MOTIVOS.get(k, "") for k in fallos}, "por": por_plat, "descartadas": desc, "objetivo": OBJETIVO, "fin": time.time()}
     threading.Thread(target=trabajo, daemon=True).start(); return {"estado": "iniciado"}
-def estado_actualizacion(email): return ACT.get(A.espacio(email), {"corre": False, "nuevas": 0})
+def estado_actualizacion(email): return ACT.get(A.amb(email), {"corre": False, "nuevas": 0})

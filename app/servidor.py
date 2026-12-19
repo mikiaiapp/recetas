@@ -106,7 +106,7 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
             if ruta == "/api/usuarios":
                 m = A.miembros(e); us = U.leer(); inv = U.invitados()
-                return self._json({"ok": True, "usuarios": m, "invitados": sorted(k for k, v in inv.items() if v.get("por") in m and k not in us)})
+                return self._json({"ok": True, "puede_invitar": A.es_dueno(e), "usuarios": m, "invitados": sorted(k for k, v in inv.items() if v.get("por") in m and k not in us)})
         except (ValueError, IndexError) as x: return self._err(str(x)[:200])
         self._resp(404, "no encontrado", "text/plain; charset=utf-8")
 
@@ -190,6 +190,7 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/invitar":
                 c = (self._cuerpo().get("email") or "").strip().lower()
                 if not U.correo_valido(c): return self._err("correo no válido")
+                if not A.es_dueno(e): return self._err("solo quien creó el espacio puede invitar; los invitados no pueden invitar a otras personas", 403)
                 U.invitar(c, e); return self._json({"ok": True})
         except (ValueError, IndexError) as x: return self._err(str(x)[:200])
         except Exception as x: print("[recetas] error en", ruta, type(x).__name__, str(x)[:160], flush=True); return self._err("error interno (%s)" % type(x).__name__, 500)

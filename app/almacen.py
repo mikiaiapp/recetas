@@ -37,6 +37,8 @@ def con():
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0")):
             try: _C.execute("ALTER TABLE %s ADD COLUMN %s" % (tabla, col))
             except sqlite3.OperationalError: pass
+        for tabla in ("descubrir", "descartadas", "vistas", "fuentes"):       # Descubrir pasa de espacio a usuario: lo que había va a su dueño (o al primer miembro)
+            _C.execute("UPDATE %s SET espacio='u:'||COALESCE((SELECT usuario FROM miembros WHERE espacio=%s.espacio AND rol='dueno' LIMIT 1),(SELECT usuario FROM miembros WHERE espacio=%s.espacio LIMIT 1)) WHERE typeof(espacio)='integer' AND EXISTS(SELECT 1 FROM miembros WHERE espacio=%s.espacio)" % (tabla, tabla, tabla, tabla))
         _C.execute("UPDATE recetarios SET nombre='Pendiente de clasificar' WHERE propietario IS NOT NULL AND nombre LIKE 'Recetario de %'")   # el recetario de cada usuario es su bandeja
         for r in _C.execute("SELECT DISTINCT receta_id FROM recetario_receta x JOIN recetarios g ON g.id=x.recetario_id WHERE g.propietario IS NULL").fetchall(): _limpiar(r[0])
         limpiar_migradas()
@@ -70,6 +72,9 @@ def plataforma(u):
     return "Web" if h else ""
 
 # ------------------------------------------------------------------ espacios
+def amb(email):
+    """Ámbito de Descubrir: individual por usuario (propuestas, descartadas, vistas y fuentes nunca se comparten). Solo lo que se mueve a un recetario pasa a ser del espacio."""
+    return "u:" + (email or "").strip().lower()
 def espacio(email, invitador=None):
     """Espacio del usuario. La primera vez: si alguien le invitó (invitador), se une a su espacio; si no, se crea un espacio vacío propio.
     En ambos casos se crea su recetario con su nombre, que queda como recetario por defecto."""
@@ -184,12 +189,12 @@ def misma_fuente(a1, t1, a2, t2):
     return bool(x) and x == y and bool(_fichas(t1)) and _fichas(t1) == _fichas(t2)
 def _ya_guardado(esp):
     c = con(); return ([r["url"] for r in c.execute("SELECT url FROM recetas WHERE espacio=? AND url IS NOT NULL", (esp,))], [(r["autor"], r["titulo"]) for r in c.execute("SELECT autor, titulo FROM recetas WHERE espacio=?", (esp,))])
-def repetida(esp, url, autor, titulo):
+def repetida(esp, a, url, autor, titulo):
     """True si esa receta (por enlace, o por autor y plato) ya está guardada en algún recetario del espacio o ya se mostró en Descubrir."""
     urls, fichas = _ya_guardado(esp)
     if normalizar_url(url) in {normalizar_url(u) for u in urls}: return True
     if any(misma_fuente(autor, titulo, a, t) for a, t in fichas): return True
-    for r in con().execute("SELECT datos FROM descubrir WHERE espacio IS NULL OR espacio=?", (esp,)):
+    for r in con().execute("SELECT datos FROM descubrir WHERE espacio IS NULL OR espacio=?", (a,)):
         d = json.loads(r["datos"])
         if misma_fuente(autor, titulo, d.get("author", ""), d.get("title", "")) and normalizar_url(d.get("url") or "") != normalizar_url(url): return True
     return False
@@ -279,9 +284,9 @@ def aleatoria(email, **f):
 # ------------------------------------------------------------------ Descubrir (recetas de impacto) y estrellas
 def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
     c = con(); marcadas = {r[0] for r in c.execute("SELECT descubrir_id FROM estrellas WHERE usuario=?", (email,))}; out = []
-    esp = espacio(email); urls, fichas = _ya_guardado(esp); urls = {normalizar_url(u) for u in urls}
-    descartadas = {r[0] for r in c.execute("SELECT did FROM descartadas WHERE espacio=?", (esp,))}
-    for r in c.execute("SELECT * FROM descubrir WHERE espacio IS NULL OR espacio=? ORDER BY (espacio IS NULL), CASE WHEN espacio IS NULL THEN id ELSE -id END", (esp,)):
+    esp = espacio(email); a = amb(email); urls, fichas = _ya_guardado(esp); urls = {normalizar_url(u) for u in urls}
+    descartadas = {r[0] for r in c.execute("SELECT did FROM descartadas WHERE espacio=?", (a,))}
+    for r in c.execute("SELECT * FROM descubrir WHERE espacio IS NULL OR espacio=? ORDER BY (espacio IS NULL), CASE WHEN espacio IS NULL THEN id ELSE -id END", (a,)):
         if r["id"] in descartadas: continue
         d = json.loads(r["datos"]); d["did"] = r["id"]; d["estrella"] = r["id"] in marcadas
         if normalizar_url(d.get("url") or "https://www.instagram.com/reel/%s" % d.get("id", "")) in urls or any(misma_fuente(d.get("author", ""), d.get("title", ""), a, t) for a, t in fichas): continue    # ya está en un recetario
@@ -297,7 +302,7 @@ def descubrir(email, tipo="", plato="", sin_horno=False, q="", categoria=""):
 def estrella(did, email):
     """Marca/desmarca. Al marcar, la receta pasa al recetario del usuario (sin duplicarla si ya existe por su enlace). Devuelve (marcada, receta_id)."""
     with CERROJO:
-        c = con(); r = c.execute("SELECT * FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, espacio(email))).fetchone()
+        c = con(); r = c.execute("SELECT * FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, amb(email))).fetchone()
         if not r: raise ValueError("no existe")
         d = json.loads(r["datos"]); url = d.get("url") or "https://www.instagram.com/reel/%s" % d["id"]
         if c.execute("SELECT 1 FROM estrellas WHERE usuario=? AND descubrir_id=?", (email, did)).fetchone():
@@ -427,15 +432,15 @@ def pendientes_etiqueta(n=3):
     return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE (tipo='' OR plato='' OR categoria='' OR tipo IS NULL OR plato IS NULL OR categoria IS NULL) AND COALESCE(etiq_intento,0)<2 AND titulo<>'Nueva receta' ORDER BY id DESC LIMIT ?", (n,))]
 
 # ------------------------------------------------------------------ fuentes de Descubrir (canales de YouTube, blogs con RSS) propias de cada espacio
-def fuentes(email): return [dict(r) for r in con().execute("SELECT id, url, feed, nombre FROM fuentes WHERE espacio=? ORDER BY id", (espacio(email),))]
+def fuentes(email): return [dict(r) for r in con().execute("SELECT id, url, feed, nombre FROM fuentes WHERE espacio=? ORDER BY id", (amb(email),))]
 def fuente_alta(email, url, feed, nombre):
     with CERROJO:
-        c = con(); esp = espacio(email)
+        c = con(); esp = amb(email)
         if c.execute("SELECT COUNT(*) FROM fuentes WHERE espacio=?", (esp,)).fetchone()[0] >= 20: raise ValueError("máximo 20 fuentes")
         c.execute("INSERT OR IGNORE INTO fuentes(espacio,url,feed,nombre) VALUES(?,?,?,?)", (esp, url[:300], feed[:300], (nombre or feed)[:100]))
-def fuente_baja(email, fid): con().execute("DELETE FROM fuentes WHERE id=? AND espacio=?", (fid, espacio(email)))
-def vista(esp, clave): return bool(con().execute("SELECT 1 FROM vistas WHERE espacio=? AND clave=?", (esp, clave)).fetchone() or con().execute("SELECT 1 FROM recetas WHERE espacio=? AND url=?", (esp, normalizar_url(clave))).fetchone())
-def marcar_vista(esp, clave): con().execute("INSERT OR IGNORE INTO vistas VALUES(?,?)", (esp, clave))
+def fuente_baja(email, fid): con().execute("DELETE FROM fuentes WHERE id=? AND espacio=?", (fid, amb(email)))
+def vista(esp, a, clave): return bool(con().execute("SELECT 1 FROM vistas WHERE espacio=? AND clave=?", (a, clave)).fetchone() or con().execute("SELECT 1 FROM recetas WHERE espacio=? AND url=?", (esp, normalizar_url(clave))).fetchone())
+def marcar_vista(a, clave): con().execute("INSERT OR IGNORE INTO vistas VALUES(?,?)", (a, clave))
 def lista_valida(ing, pasos):
     """Una propuesta solo vale con receta escrita: al menos 2 ingredientes y 1 paso, sin listas de palabras clave («a | b | c») ni hashtags."""
     ing, pasos = list(ing or []), list(pasos or [])
@@ -444,7 +449,7 @@ def lista_valida(ing, pasos):
     return sum(1 for x in ing if len(str(x)) > 110) <= len(ing) // 2
 def depurar_descubrir():
     """Marca como descartadas (no borra) las propuestas de Descubrir sin ingredientes y pasos válidos. Idempotente; devuelve cuántas ha marcado."""
-    c = con(); esps = [r[0] for r in c.execute("SELECT id FROM espacios")]; n = 0
+    c = con(); esps = ["u:" + r[0] for r in c.execute("SELECT usuario FROM miembros")]; n = 0
     for r in c.execute("SELECT id, espacio, datos FROM descubrir").fetchall():
         try: d = json.loads(r["datos"])
         except Exception: d = {}
@@ -454,7 +459,7 @@ def depurar_descubrir():
     return n
 def descubrir_nuevo(esp, clave, datos):
     if not lista_valida(datos.get("ing"), datos.get("steps")): return False
-    con().execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda, espacio) VALUES(?,?,?,?)", (clave, json.dumps(datos, ensure_ascii=False), time.strftime("%Y-%m-%d"), esp))
+    con().execute("INSERT OR IGNORE INTO descubrir(clave, datos, tanda, espacio) VALUES(?,?,?,?)", (esp + "|" + clave, json.dumps(datos, ensure_ascii=False), time.strftime("%Y-%m-%d"), esp))
 
 def receta_misma_fuente(esp, autor, titulo):
     """Id de la receta del espacio con el mismo origen (autor) y el mismo plato, o None."""
@@ -466,8 +471,8 @@ def pendientes_autor(n=2):
 
 # ------------------------------------------------------------------ Descubrir: descartar y guardar directamente en un recetario
 def descartar(did, email):
-    """Quita una propuesta de Descubrir para todo el espacio (no vuelve a salir)."""
-    esp = espacio(email)
+    """Quita una propuesta de Descubrir del usuario (no vuelve a salir)."""
+    esp = amb(email)
     if not con().execute("SELECT 1 FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, esp)).fetchone(): raise ValueError("no existe")
     con().execute("INSERT OR IGNORE INTO descartadas VALUES(?,?)", (esp, did))
 
@@ -581,7 +586,7 @@ def reabrir_fotos():
     """Al arrancar: las recetas sin foto vuelven a tener intentos (con los nuevos orígenes de portada)."""
     return con().execute("UPDATE recetas SET img_intento=0 WHERE (imagen IS NULL OR imagen='' OR imagen NOT LIKE '/img/%') AND img_intento>=3").rowcount
 def descubrir_datos(did, email):
-    r = con().execute("SELECT datos FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, espacio(email))).fetchone()
+    r = con().execute("SELECT datos FROM descubrir WHERE id=? AND (espacio IS NULL OR espacio=?)", (did, amb(email))).fetchone()
     return json.loads(r["datos"]) if r else None
 def descubrir_actualizar(did, email, campos):
     d = descubrir_datos(did, email)
