@@ -427,7 +427,10 @@ def _importar(url, texto, email):
         else:
             b = extraer_basico(fuente)                       # sin IA o sin resultado: «Ingredientes … Preparación …» tal como están escritos
             if b: ds, _ = adaptar({"titulo": og.get("titulo") or "", "ingredientes": b[0], "pasos": b[1]}); datos = {**(datos or {}), "ingredientes": ds["ingredientes"], "pasos": ds["pasos"]}
-            elif not datos: datos = None
+            else:
+                ing = (res or {}).get("ingredientes") or solo_ingredientes(fuente)       # sin pasos escritos: se guardan al menos los ingredientes (borrador)
+                if ing: datos = {**(datos or {}), "ingredientes": [str(x)[:160] for x in ing][:60]}
+                elif not datos: datos = None
     nuevo = {"url": url, "imagen": (datos or {}).get("imagen") or og.get("imagen", ""), "texto_original": (base + "\n" + (pie or og.get("desc", "")))[:20000]}
     if datos:
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
@@ -443,6 +446,7 @@ def _importar(url, texto, email):
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
     if ok and (adaptada or not necesitaba): A.marcar_traduccion(r["id"], 9)
+    if not ok and nuevo.get("ingredientes"): return r, creada, "Guardada como borrador con los ingredientes: la publicación no trae los pasos (míralos en el vídeo o añádelos con Editar)."
     return r, creada, ("Receta guardada" + (" y traducida al castellano con medidas españolas." if adaptada else ".")) if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
 
 
@@ -716,6 +720,24 @@ def extraer_basico(texto):
         pasos = _en_pasos(cuerpo.split("\n"))
         if lista_valida(ing, pasos): return [x[:160] for x in ing][:40], pasos
     return None
+
+def solo_ingredientes(texto):
+    """Lista de ingredientes cuando el texto trae la sección «Ingredientes» pero no los pasos (muy habitual en los pies de Instagram). None si no hay al menos dos."""
+    L = html.unescape(texto or "").replace("\r", "").split("\n")
+    ii = next((k for k, l in enumerate(L) if re.match(r"^[\W_]*ingredientes?\b", l.strip(), re.I) and len(l.strip()) < 140), None)
+    if ii is None: return None
+    ing = []; r0 = re.sub(r"^[\W_]*ingredientes?[^:\n]{0,40}:?\s*", "", L[ii].strip(), flags=re.I)
+    if r0: ing.append(r0)
+    for l in L[ii + 1:]:
+        t = l.strip()
+        if not t:
+            if ing: break
+            continue
+        if _FIN.search(t) or re.match(r"^[\W_]*(?:%s)\b" % _CAB_PRE, t, re.I): break
+        ing.append(t)
+    ing = [x[:160] for x in (_limpia(l) for l in ing) if x][:40]
+    if len(ing) == 1 and re.search(r"[,;]", ing[0]): ing = [x.strip() for x in re.split(r"[,;]", ing[0]) if x.strip()]
+    return ing if len(ing) >= 2 and not any(x.count("|") >= 2 for x in ing) else None
 
 # ---- foto representativa del plato
 def _gemini_vision(prompt, imagenes):
