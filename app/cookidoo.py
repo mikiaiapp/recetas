@@ -25,11 +25,15 @@ def descifrar(tok):
         return bytes(a ^ c for a, c in zip(ct, _flujo(k, nonce, len(ct)))).decode()
     except Exception: return ""
 
-def _pais(c): return (c.get("pais") or "es").strip().lower()[:2] or "es"
+def _pais(c):
+    p = re.sub(r"[^a-z]", "", (c.get("pais") or "").lower())[:2]
+    return p if len(p) == 2 else "es"
 def _idioma(c):
-    """Cookidoo pide el idioma con su región (es-ES): «es» a secas se completa con el país."""
-    i = (c.get("idioma") or "es").strip().replace("_", "-")
-    return i if "-" in i else "%s-%s" % (i.lower(), _pais(c).upper())
+    """Cookidoo pide el idioma con su región (es-ES): «es» a secas se completa con el país; se limpian espacios y rayas «bonitas» del teclado del iPhone."""
+    i = re.sub(r"[\u2010-\u2015\u2212_]", "-", str(c.get("idioma") or "")); i = re.sub(r"[^A-Za-z-]", "", i).strip("-")
+    m = re.fullmatch(r"([A-Za-z]{2,3})(?:-([A-Za-z]{2}))?", i)
+    if not m: return "es-ES" if _pais(c) == "es" else "en-%s" % _pais(c).upper()
+    return "%s-%s" % (m.group(1).lower(), (m.group(2) or _pais(c)).upper())
 
 class MCP:
     """Cliente mínimo del protocolo MCP sobre stdio (JSON-RPC, un mensaje por línea)."""
@@ -95,7 +99,7 @@ def probar(cuenta):
     if not disponible(): raise RuntimeError("el conector de Cookidoo no está instalado en el servidor")
     with CERROJO:
         c = MCP(cuenta)
-        try: _exige(c.herramienta("connect_to_cookidoo", espera=90), "successfully connected", "no he podido entrar en Cookidoo")
+        try: _exige(c.herramienta("connect_to_cookidoo", espera=90), "successfully connected", "no he podido entrar en Cookidoo (país %s, idioma %s)" % (_pais(cuenta), _idioma(cuenta)))
         finally: c.cerrar()
 
 def enviar(receta, cuenta):
@@ -107,7 +111,7 @@ def enviar(receta, cuenta):
     with CERROJO:
         c = MCP(cuenta)
         try:
-            _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo")
+            _exige(c.herramienta("connect_to_cookidoo"), "successfully connected", "no he podido entrar en Cookidoo (país %s, idioma %s)" % (_pais(cuenta), _idioma(cuenta)))
             crudo = _exige(c.herramienta("generate_recipe_structure", {"name": _limpio(receta["titulo"], 100) or "Receta", "ingredients": "\n".join(filter(None, (_limpio(x, 150) for x in ing))),
                            "steps": "\n".join(filter(None, (_limpio(x, 500) for x in pasos))), "servings": _entero(receta.get("raciones"), 4, 1, 20), "prep_time": max(5, total // 3),
                            "total_time": total, "hints": "Receta importada de la app Recetas; sin ajustes de máquina."}), "validated successfully", "Cookidoo no acepta la receta")
