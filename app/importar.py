@@ -61,6 +61,10 @@ def candidatos_foto(url):
             d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
             if d.get("thumbnail_url"): out.append(d["thumbnail_url"])
         except Exception: pass
+    if "tiktok.com" in u.lower():
+        pag = _web(_destino_final(u) or u)                                   # la portada está en los datos de la página (también con enlaces cortos)
+        mc = re.search(r'"(?:originCover|cover|dynamicCover)":"(https:[^"]+)"', pag or "")
+        if mc: out.append(mc.group(1).replace("\\u002F", "/"))
     mi = re.search(r"instagram\.com/(?:[\w.]+/)?(reel|reels|p|tv)/([\w-]+)", u, re.I)
     if mi:
         h = descargar("https://www.instagram.com/%s/%s/embed/captioned/" % ("reel" if mi.group(1) == "reels" else mi.group(1), mi.group(2)))

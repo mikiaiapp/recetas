@@ -32,7 +32,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "compartir TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0"), ("recetarios", "thermomix INTEGER DEFAULT 0"), ("cookidoo_cuentas", "foto_auto INTEGER DEFAULT 1")):
@@ -336,6 +336,22 @@ def token_usuario(t):
     h = hashlib.sha256(t.encode()).hexdigest(); r = con().execute("SELECT usuario FROM tokens WHERE hash=?", (h,)).fetchone()
     if r: con().execute("UPDATE tokens SET ultimo=? WHERE hash=?", (ahora(), h)); return r["usuario"]
 
+def compartir_receta(rid, email):
+    """Enlace público de una receta: un código largo e imposible de adivinar, solo lectura y revocable. Devuelve el código."""
+    import secrets
+    with CERROJO:
+        r = obtener(rid, email)
+        if not r: raise ValueError("no existe")
+        tok = r.get("compartir") or secrets.token_urlsafe(18)
+        con().execute("UPDATE recetas SET compartir=? WHERE id=?", (tok, rid)); return tok
+def dejar_compartir(rid, email):
+    with CERROJO:
+        if not obtener(rid, email): raise ValueError("no existe")
+        con().execute("UPDATE recetas SET compartir='' WHERE id=?", (rid,))
+def receta_publica(token):
+    if not token or len(token) < 16: return None
+    r = con().execute("SELECT * FROM recetas WHERE compartir=?", (token,)).fetchone()
+    return _fila(r) if r else None
 def cuenta_cookidoo(email):
     r = con().execute("SELECT email, clave, pais, idioma, COALESCE(foto_auto,1) AS foto_auto FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
 def cuenta_cookidoo_guardar(email, ce, clave_cifrada, pais="es", idioma="es"):

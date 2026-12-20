@@ -165,6 +165,7 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 
 
 - **Cabecera centrada y tarjetas superiores con volumen e icono (por clasificar · recetarios · recetas).**
+- **Compartir una receta**: el botón «Compartir» de la ficha crea un enlace público único (código largo, solo lectura, con foto, ingredientes, pasos y enlace al vídeo original; se imprime o se guarda como PDF desde el navegador). Se anula con «Dejar de compartir» en Editar. Sin sesión solo se ve esa receta.
 - **Descubrir es individual**: propuestas, descartadas, vistas y fuentes son de cada usuario y no se comparten nunca; solo lo que se mueve a un recetario pasa a ser del espacio. Los invitados no pueden invitar a otros usuarios (solo quien creó el espacio).
 - **Descubrir en rondas**: cada búsqueda hace hasta 4 rondas con variantes de las palabras (fácil, tradicional…) hasta reunir 30 recetas nuevas con receta escrita (o 8 minutos).
 - **Deslizar en todas partes**: en las listas y dentro de cada receta, **→** reubica/guarda en un recetario y **←** elimina/descarta (con confirmación). La cabecera fija de cada pantalla lo recuerda; dentro de una receta solo queda el botón «← Volver».

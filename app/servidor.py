@@ -4,7 +4,7 @@ Solo biblioteca estándar de Python (más «webauthn» para las claves de acceso
 import json, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import usuarios as U, almacen as A, importar as I, cookidoo as CK
+import usuarios as U, almacen as A, importar as I, cookidoo as CK, publica as PUB
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
@@ -71,6 +71,12 @@ class H(BaseHTTPRequestHandler):
         if ruta == "/favicon.ico": return self._resp(200, leer("favicon.ico"), "image/x-icon", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")
         if ruta == "/ptr.js": return self._resp(200, leer("pull_to_refresh.js"), "application/javascript; charset=utf-8", {"Cache-Control": "public, max-age=3600"})
+        if ruta.startswith("/r/"):                       # receta compartida: pública, solo lectura y sin sesión
+            p = ruta.split("/")[2:]; r = A.receta_publica(p[0] if p else "")
+            if not r: return self._resp(404, "Esta receta ya no se comparte.", "text/plain; charset=utf-8", {"X-Robots-Tag": "noindex"})
+            if len(p) > 1 and p[1] == "foto":
+                b, ct = A.leer_imagen(r["id"]); return self._resp(200, b, ct, {"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"}) if b else self._resp(404, "sin foto", "text/plain")
+            return self._resp(200, PUB.pagina(r, p[0]), "text/html; charset=utf-8", {"X-Robots-Tag": "noindex", "Cache-Control": "no-store"})
         if U.get(self, ruta, self.path.partition("?")[2]): return
         e = self._auth(permitir_token=(ruta == "/api/recetarios/nombres"))
         if not e: return
@@ -125,6 +131,7 @@ class H(BaseHTTPRequestHandler):
             if ruta.startswith("/api/recetarios/"): n = A.borrar_recetario(int(ruta.rsplit("/", 1)[1]), e); return self._json({"ok": True, "recetas": n})
             if ruta.startswith("/api/fuentes/"): A.fuente_baja(e, int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True})
             if ruta == "/api/cookidoo": A.cuenta_cookidoo_borrar(e); return self._json({"ok": True})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/compartir"): A.dejar_compartir(int(ruta.split("/")[3]), e); return self._json({"ok": True})
             if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
             if ruta.startswith("/api/receta/"):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
@@ -178,6 +185,8 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/compartir"):
+                tok = A.compartir_receta(int(ruta.split("/")[3]), e); return self._json({"ok": True, "url": (U.URL or "") + "/r/" + tok})
             if ruta.startswith("/api/receta/") and ruta.endswith("/cookidoo"):
                 rid = int(ruta.split("/")[3]); r = A.obtener(rid, e); cu = A.cuenta_cookidoo(e)
                 if not r: return self._err("no existe", 404)
