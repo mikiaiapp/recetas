@@ -202,6 +202,7 @@ def resolver_embed(rid):
     if not e:
         fin = _destino_final(u)
         if fin: e = embed_de(fin)
+        if not e and re.search(r"facebook\.com|fb\.watch", u, re.I): e = fb_embed(pagina_navegador(u, 6000))        # Facebook: la dirección real del vídeo está en la página cargada con navegador
         if not e and "tiktok.com" in (fin or u).lower():
             try:
                 d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
