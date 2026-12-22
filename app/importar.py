@@ -43,6 +43,20 @@ def descargar(u):
         return r.read(1_500_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
     except Exception: return ""
 
+def pagina_navegador(url, espera=9000):
+    """HTML de una página tal como la ve un visitante sin sesión en un navegador de verdad (Chromium sin interfaz, que ejecuta el JavaScript). Para páginas públicas que solo se muestran con JS
+    (p. ej. Facebook). No inicia sesión ni guarda cookies; el perfil es temporal. Devuelve '' si no hay navegador o falla."""
+    import shutil, subprocess, tempfile
+    exe = shutil.which("chromium") or shutil.which("chromium-browser")
+    if not exe or not url_publica(url): return ""
+    perfil = tempfile.mkdtemp(prefix="chromium-", dir="/tmp")
+    try:
+        r = subprocess.run([exe, "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", "--lang=es-ES", "--window-size=412,900",
+                            "--virtual-time-budget=%d" % espera, "--user-data-dir=" + perfil, "--dump-dom", url], capture_output=True, text=True, timeout=70, env={"HOME": perfil, "PATH": os.environ.get("PATH", "")})
+        return (r.stdout or "")[:2_000_000]
+    except Exception: return ""
+    finally: shutil.rmtree(perfil, ignore_errors=True)
+
 def descargar_bytes(u, maximo=4_000_000):
     if not u or not url_publica(u): return b""
     try:
@@ -420,12 +434,17 @@ def _importar(url, texto, email):
         ya = A.con().execute("SELECT id FROM recetas WHERE espacio=? AND url=?", (A.espacio(email), url)).fetchone()
         if ya: r, _ = A.crear({"url": url}, email); return r, False, "Ya estaba guardada: la he añadido a tu recetario."
     pagina = descargar(url) if url else ""
+    visible = ""
+    if url and len(pagina) < 5000 and re.search(r"facebook\.com|fb\.watch", url, re.I):         # Facebook solo muestra la publicación con JavaScript: se visita con un navegador sin sesión
+        dom = pagina_navegador(url)
+        if len(dom) > 5000:
+            pagina = dom; visible = re.sub(r"\s+", " ", html.unescape(re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", dom, flags=re.S)))[:6000]
     datos = json_ld(pagina) if pagina else None
     og = {"titulo": titulo_post(pagina, url) or _meta(pagina, "og:title") or _meta(pagina, "twitter:title"), "desc": _meta(pagina, "og:description") or _meta(pagina, "description"), "imagen": _meta(pagina, "og:image")} if pagina else {}
     base = (texto or "").strip()
     pie = pie_tiktok(url, pagina) if "tiktok.com" in (url or "").lower() else ""
     if not (datos and datos["ingredientes"] and datos["pasos"]):
-        fuente = "\n".join(x for x in (base, og.get("titulo"), pie, og.get("desc")) if x)
+        fuente = "\n".join(x for x in (base, og.get("titulo"), pie, og.get("desc"), visible) if x)
         res = ia(fuente, url) if len(fuente) > 40 else None
         if res and res.get("ingredientes") and res.get("pasos"): datos = {**(datos or {}), **{k: v for k, v in res.items() if v not in (None, "", [])}}
         else:
@@ -451,7 +470,7 @@ def _importar(url, texto, email):
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
     if ok and (adaptada or not necesitaba): A.marcar_traduccion(r["id"], 9)
-    if not ok and url and re.search(r"facebook\.com|fb\.watch", url, re.I) and len(pagina or "") < 5000 and not base:
+    if not ok and url and re.search(r"facebook\.com|fb\.watch", url, re.I) and (len(pagina or "") < 5000 or re.search(r"iniciar sesi[oó]n|log in", visible[:1500], re.I)) and not base:
         return r, creada, "Guardada como borrador: Facebook no deja leer esta publicación sin iniciar sesión. Copia la descripción de la publicación (y, si hace falta, la de los comentarios) y vuelve a compartirla con el atajo nuevo (lee el portapapeles) o pégala en Guardar junto con el enlace."
     if not ok and nuevo.get("ingredientes"): return r, creada, "Guardada como borrador con los ingredientes: la publicación no trae los pasos (míralos en el vídeo o añádelos con Editar)."
     return r, creada, ("Receta guardada" + (" y traducida al castellano con medidas españolas." if adaptada else ".")) if ok else "Guardada como borrador: no he podido leer los ingredientes y los pasos. Abre el enlace o pega el texto de la receta."
