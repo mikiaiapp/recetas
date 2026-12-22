@@ -173,6 +173,16 @@ def embed_de(u):
     if re.search(r"facebook\.com/.*(?:reel|videos?|watch)|fb\.watch/", u, re.I): return "https://www.facebook.com/plugins/video.php?show_text=false&href=" + urllib.parse.quote(u, safe="")
     return ""
 
+def fb_embed(dom):
+    """Reproductor incrustable de Facebook a partir de la página ya cargada (los enlaces «share» no sirven para el reproductor: hace falta la dirección real del vídeo)."""
+    for pat in (r'(?:og:url|canonical)[^>]*?(https://(?:www\.)?facebook\.com/(?:reel|[\w.]+/videos|watch)/?[^"\'<> ]*?\d{8,}[^"\'<> ]*)', r'(https://(?:www|m|web)\.facebook\.com/reel/\d{8,})', r'"(?:video_id|videoId)":"(\d{8,})"'):
+        m = re.search(pat, dom or "")
+        if not m: continue
+        g = m.group(1)
+        href = g if g.startswith("http") else "https://www.facebook.com/reel/" + g
+        return "https://www.facebook.com/plugins/video.php?show_text=false&href=" + urllib.parse.quote(href.replace("\\/", "/").split("?")[0], safe="")
+    return ""
+
 def _destino_final(u):
     """Sigue las redirecciones de un enlace corto o «share» y devuelve la dirección final (o la de «next=» si acaba en un inicio de sesión)."""
     if not url_publica(u) or es_interna(u): return ""
@@ -192,6 +202,7 @@ def resolver_embed(rid):
     if not e:
         fin = _destino_final(u)
         if fin: e = embed_de(fin)
+        if not e and re.search(r"facebook\.com|fb\.watch", u, re.I): e = fb_embed(pagina_navegador(u, 6000))        # Facebook: la dirección real del vídeo está en la página cargada con navegador
         if not e and "tiktok.com" in (fin or u).lower():
             try:
                 d = json.load(urllib.request.urlopen(urllib.request.Request("https://www.tiktok.com/oembed?url=" + urllib.parse.quote(u, safe=""), headers={"User-Agent": UA}), timeout=12))
@@ -469,6 +480,9 @@ def _importar(url, texto, email):
     if ok: necesitaba = any(necesita_adaptar(nuevo.get("titulo"), nuevo.get("ingredientes"), nuevo.get("pasos"))); nuevo, adaptada = adaptar(nuevo)
     nuevo["estado"] = "guardada" if ok else "borrador"
     r, creada = A.crear(nuevo, email)
+    if creada and url and visible:
+        emb = fb_embed(pagina)
+        if emb: A.con().execute("UPDATE recetas SET embed=? WHERE id=?", (emb, r["id"]))
     if ok and (adaptada or not necesitaba): A.marcar_traduccion(r["id"], 9)
     if not ok and url and re.search(r"facebook\.com|fb\.watch", url, re.I) and (len(pagina or "") < 5000 or re.search(r"iniciar sesi[oó]n|log in", visible[:1500], re.I)) and not base:
         return r, creada, "Guardada como borrador: Facebook no deja leer esta publicación sin iniciar sesión. Copia la descripción de la publicación (y, si hace falta, la de los comentarios) y vuelve a compartirla con el atajo nuevo (lee el portapapeles) o pégala en Guardar junto con el enlace."
