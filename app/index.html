@@ -317,7 +317,8 @@ function embedUrl(u){if(!u)return"";var m;
   if(/(?:facebook\.com|fb\.watch)\/.*(?:reel|videos?|watch|share\/[rv])/i.test(u)||/fb\.watch\//i.test(u))return"https://www.facebook.com/plugins/video.php?show_text=false&href="+encodeURIComponent(u);
   return""}
 async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$("#hoja");h.hidden=false;h.scrollTop=0;
-  var gen=E.rcs.filter(function(x){return x.generico}),em=(r.embed&&r.embed!=="-"?r.embed:"")||embedUrl(r.url),tieneImg=r.imagen&&r.imagen.charAt(0)==="/";
+  var gen=E.rcs.filter(function(x){return x.generico}),em=(r.embed&&r.embed!=="-"?r.embed:"")||embedUrl(r.url);if(/facebook\.com/.test(em))em="";      // Facebook casi nunca deja incrustar sus vídeos: solo el botón
+  var tieneImg=r.imagen&&r.imagen.charAt(0)==="/";
   h.innerHTML=barraHoja("Receta","",HINT_LISTA.replace(" · toca para abrir",""))+
    '<div class="caja f"><div class="foto" id="foto">'+fotoHtml(r.imagen,emo(r))+'</div></div>'+
    '<h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+avisoAdap(r,"adp")+
