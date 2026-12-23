@@ -5,8 +5,26 @@ import json, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import usuarios as U, almacen as A, importar as I, cookidoo as CK, publica as PUB
+try: import libro as LIB
+except Exception: LIB = None            # sin reportlab/pillow no hay PDF
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+LIBROS = {}                                                                              # trabajos de libro en curso o terminados: id -> estado
+DIR_LIBROS = os.path.join(os.environ.get("DATA_DIR", "/data"), "libros")
+def _imagen_bytes(rid):
+    b, _ = A.leer_imagen(rid); return b
+def _libro_hilo(job, email, titulo, ids):
+    try:
+        rs = [r for r in (A.obtener(int(i), email) for i in ids) if r]
+        if not rs: raise ValueError("no hay recetas")
+        ims = {r["id"]: _imagen_bytes(r["id"]) for r in rs}
+        os.makedirs(DIR_LIBROS, exist_ok=True)
+        datos = LIB.libro(titulo, rs, ims, "%d receta%s" % (len(rs), "" if len(rs) == 1 else "s"))
+        ruta = os.path.join(DIR_LIBROS, job + ".pdf"); open(ruta, "wb").write(datos)
+        LIBROS[job].update(estado="listo", archivo=ruta, n=len(rs))
+    except Exception as x:
+        print("[recetas] libro:", type(x).__name__, str(x)[:120], flush=True); LIBROS[job].update(estado="error", error=str(x)[:160] or type(x).__name__)
+
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
               "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
@@ -74,6 +92,9 @@ class H(BaseHTTPRequestHandler):
         if ruta.startswith("/r/"):                       # receta compartida: pública, solo lectura y sin sesión
             p = ruta.split("/")[2:]; r = A.receta_publica(p[0] if p else "")
             if not r: return self._resp(404, "Esta receta ya no se comparte.", "text/plain; charset=utf-8", {"X-Robots-Tag": "noindex"})
+            if len(p) > 1 and p[1] == "pdf":
+                if not LIB: return self._resp(503, "PDF no disponible", "text/plain")
+                return self._resp(200, LIB.pdf_receta(r, _imagen_bytes(r["id"])), "application/pdf", {"X-Robots-Tag": "noindex", "Content-Disposition": 'inline; filename="receta.pdf"'})
             if len(p) > 1 and p[1] == "foto":
                 b, ct = A.leer_imagen(r["id"]); return self._resp(200, b, ct, {"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"}) if b else self._resp(404, "sin foto", "text/plain")
             return self._resp(200, PUB.pagina(r, p[0]), "text/html; charset=utf-8", {"X-Robots-Tag": "noindex", "Cache-Control": "no-store"})
@@ -111,6 +132,18 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/descubrir/estado": return self._json({"ok": True, **I.estado_actualizacion(e)})
             if ruta == "/api/descubrir": return self._json({"ok": True, "recetas": A.descubrir(e, q=q.get("q", ""), **filtros)})
             if ruta == "/api/atajo": return self._json({"ok": True, "tokens": A.tokens(e), "url": U.URL})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/pdf"):
+                r = A.obtener(int(ruta.split("/")[3]), e)
+                if not r: return self._err("no existe", 404)
+                if not LIB: return self._err("el PDF no está disponible en el servidor", 503)
+                return self._resp(200, LIB.pdf_receta(r, _imagen_bytes(r["id"])), "application/pdf", {"Content-Disposition": 'inline; filename="receta.pdf"'})
+            if ruta.startswith("/api/libro/"):
+                p = ruta.split("/")[3:]; j = LIBROS.get(p[0] if p else "")
+                if not j or j["usuario"] != e: return self._err("no existe", 404)
+                if len(p) > 1 and p[1] == "pdf":
+                    if j.get("estado") != "listo": return self._err("el libro aún no está listo", 409)
+                    return self._resp(200, open(j["archivo"], "rb").read(), "application/pdf", {"Content-Disposition": 'inline; filename="libro.pdf"'})
+                return self._json({"ok": True, "estado": j["estado"], "error": j.get("error", ""), "n": j.get("n", 0)})
             if ruta == "/api/cookidoo":
                 cu = A.cuenta_cookidoo(e)
                 return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu), "foto": bool(cu["foto_auto"])} if cu else None),
@@ -185,6 +218,18 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
+            if ruta == "/api/libro":
+                if not LIB: return self._err("el PDF no está disponible en el servidor", 503)
+                b = self._cuerpo(maximo=400_000); ids = [int(i) for i in (b.get("ids") or [])][:300]
+                if not ids: return self._err("elige alguna receta")
+                for k in [k for k, v in LIBROS.items() if time.time() - v.get("t", 0) > 6 * 3600]:           # se borran los libros de hace más de 6 horas
+                    try: os.remove(LIBROS[k].get("archivo") or "")
+                    except OSError: pass
+                    LIBROS.pop(k, None)
+                import secrets
+                job = secrets.token_urlsafe(10); LIBROS[job] = {"usuario": e, "estado": "generando", "t": time.time()}
+                import threading; threading.Thread(target=_libro_hilo, args=(job, e, str(b.get("titulo") or "Mis recetas")[:80], ids), daemon=True).start()
+                return self._json({"ok": True, "id": job})
             if ruta.startswith("/api/receta/") and ruta.endswith("/compartir"):
                 tok = A.compartir_receta(int(ruta.split("/")[3]), e); return self._json({"ok": True, "url": (U.URL or "") + "/r/" + tok})
             if ruta.startswith("/api/receta/") and ruta.endswith("/cookidoo"):
