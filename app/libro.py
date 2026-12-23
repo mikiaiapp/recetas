@@ -83,7 +83,7 @@ class Lienzo(canvas.Canvas):
     oscuro = False
 
     def showPage(self):
-        partes = (("Creado por ", None), ("https://mafede.i234.me", True), (" desde la web ", None), ("https://mafede.i234.me/recetas", True))
+        partes = (("Creado por ", None), ("https://mafede.i234.me", True), (" desde la web ", None), ("https://recetas.mafede.i234.me", True))
         self.saveState(); rellenar(self, (0.86, 0.90, 0.87) if self.oscuro else GRIS); self.setFont("Helvetica", 7.5)
         x = (W - self.stringWidth("".join(t for t, _ in partes), "Helvetica", 7.5)) / 2
         for t, enlace in partes:
