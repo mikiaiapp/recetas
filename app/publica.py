@@ -23,8 +23,8 @@ main{max-width:720px;margin:0 auto;padding:18px 18px 60px}h1{font-family:"Arial 
 .foto{width:100%%;max-height:420px;object-fit:cover;border-radius:6px;display:block}.meta{color:var(--mut);font-size:.9rem;margin:10px 0 0}
 h2{font-family:"Arial Black",Arial,sans-serif;text-transform:uppercase;font-size:1rem;margin:26px 0 8px;border-top:3px solid var(--ink);padding-top:8px}
 ul,ol{padding-left:1.3rem;margin:0}li{margin-bottom:7px}.orig{margin-top:26px;font-size:.9rem;color:var(--mut);word-break:break-all}.orig a{color:var(--ink)}
-.acciones{margin-top:26px}button{font:inherit;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:4px;box-shadow:3px 3px 0 var(--ink);cursor:pointer}
-table{border-collapse:collapse;width:100%%;max-width:340px}td{padding:4px 0;border-bottom:1px solid #ddd5c3}td:last-child{text-align:right}h2 small{font:400 .72rem Arial;text-transform:none;color:var(--mut)}.bt{display:inline-block;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:4px;box-shadow:3px 3px 0 var(--ink);text-decoration:none}
+.acciones{margin-top:26px}button{font:inherit;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:8px;box-shadow:0 4px 0 var(--ink);cursor:pointer}
+table{border-collapse:collapse;width:100%%;max-width:340px}td{padding:4px 0;border-bottom:1px solid #ddd5c3}td:last-child{text-align:right}h2 small{font:400 .72rem Arial;text-transform:none;color:var(--mut)}.bt{display:inline-block;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:8px;box-shadow:0 4px 0 var(--ink);text-decoration:none}
 footer{margin-top:34px;color:var(--mut);font-size:.8rem}@media print{body{background:#fff}.acciones,footer{display:none}main{padding:0}h1{font-size:1.4rem}}
 </style></head><body><main>%(foto)s<h1>%(t)s</h1><p class="meta">%(meta)s</p>
 %(ing)s%(nut)s%(pas)s%(notas)s%(orig)s
