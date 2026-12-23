@@ -115,7 +115,7 @@ class H(BaseHTTPRequestHandler):
                                    "recetas": A.listar(e, q.get("q", ""), q.get("recetario") or None, estado=q.get("estado", ""), limite=lim, desde=int(q.get("desde") or 0), **filtros)})
             if ruta == "/api/aleatoria":
                 r = A.aleatoria(e, recetario=q.get("recetario") or None, **filtros); return self._json({"ok": True, "receta": A.obtener(r["id"], e) if r else None})
-            if ruta.startswith("/api/receta/"):
+            if ruta.startswith("/api/receta/") and not ruta.endswith("/pdf"):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
