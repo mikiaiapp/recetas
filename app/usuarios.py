@@ -129,7 +129,7 @@ CSS = '''*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;pla
 img.l{width:64px;height:64px;border-radius:12px}h1{font-family:'Arial Black','Helvetica Neue',Arial,sans-serif;text-transform:uppercase;font-size:1.15rem;letter-spacing:-.01em;margin:.8rem 0 1rem}p{color:#5d5a52;font-size:.92rem;line-height:1.4}
 input[type=text],input[type=password],input[type=email]{width:100%;font:inherit;font-size:1rem;padding:.75rem .9rem;border:1px solid #ddd5c4;border-radius:4px;margin-bottom:.7rem;background:#fff}
 label.c{display:flex;gap:.55rem;align-items:center;text-align:left;font-size:.92rem;color:#3a3832;margin:.3rem 0 1rem}label.c input{width:20px;height:20px}
-button{width:100%;font:inherit;font-weight:700;font-size:1rem;padding:.8rem;border:1px solid #1a1a1a;border-radius:8px;background:#1a1a1a;color:#fff;box-shadow:0 4px 0 #8dc63f,0 8px 14px rgba(0,0,0,.14);margin-bottom:6px}button:active{transform:translateY(3px);box-shadow:0 1px 0 #8dc63f}
+button{width:100%;font:inherit;font-weight:700;font-size:1rem;padding:.8rem;border:1px solid #2c5512;border-radius:8px;background:#3f7a1c;color:#fff;box-shadow:0 4px 0 #8dc63f,0 8px 14px rgba(0,0,0,.14);margin-bottom:6px}button:active{transform:translateY(3px);box-shadow:0 1px 0 #8dc63f}
 .e{color:#b3261e;font-size:.9rem;margin-bottom:.8rem}.o{color:#2e7d32;font-size:.9rem;margin-bottom:.8rem}a{color:#1a1a1a;font-weight:600}.v{display:flex;justify-content:space-between;margin-top:1rem;font-size:.88rem}
 code{background:#eee8da;padding:.15rem .4rem;border-radius:3px;font-size:.85rem;word-break:break-all}'''
 def pagina(titulo, cuerpo, extra_head=""):

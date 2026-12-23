@@ -144,7 +144,7 @@ No pidas más confirmaciones y no añadas más acciones.
 
 ## 🎨 Diseño
 
-Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiquetas en verde lima, tarjetas rectas con la foto grande y fichas en **bloques plegables** (ingredientes en cuadrícula, preparación, valores nutricionales). Todos los botones tienen relieve y las acciones llevan el icono en un círculo, en lima, negro o crema según su importancia. Iconos de línea en lugar de emojis (los emojis de los textos de las publicaciones no se muestran) y modo oscuro automático.
+Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiquetas en verde lima, tarjetas rectas con la foto grande y fichas en **bloques plegables** (ingredientes en cuadrícula, preparación, valores nutricionales). Todos los botones tienen relieve y las acciones llevan el icono en un círculo, en verde, lima o crema según su importancia (PDF y redes sociales, con su logotipo). Iconos de línea en lugar de emojis (los emojis de los textos de las publicaciones no se muestran) y modo oscuro automático.
 
 ## 🛠️ Para curiosos
 

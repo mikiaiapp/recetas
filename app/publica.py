@@ -28,7 +28,7 @@ table{border-collapse:collapse;width:100%%;max-width:340px}td{padding:4px 0;bord
 footer{margin-top:34px;color:var(--mut);font-size:.8rem}@media print{body{background:#fff}.acciones,footer{display:none}main{padding:0}h1{font-size:1.4rem}}
 </style></head><body><main>%(foto)s<h1>%(t)s</h1><p class="meta">%(meta)s</p>
 %(ing)s%(nut)s%(pas)s%(notas)s%(orig)s
-<div class="acciones"><a class="bt" href="/r/%(tok)s/pdf">Descargar PDF</a> <button onclick="window.print()">Imprimir</button></div>
+<div class="acciones"><a class="bt" href="/r/%(tok)s/pdf"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 18c3-2 5-8 4-8s-1 5 4 6"/></svg>Descargar PDF</a> <button onclick="window.print()">Imprimir</button></div>
 <footer>Receta compartida desde la app Recetas · enlace privado</footer></main></body></html>""" % {
         "t": _e(r.get("titulo")), "tok": _e(token), "nut": nut, "foto": foto, "meta": _e(meta),
         "ing": ("<h2>Ingredientes</h2><ul>%s</ul>" % ing) if ing else "", "pas": ("<h2>Preparación</h2><ol>%s</ol>" % pas) if pas else "",
