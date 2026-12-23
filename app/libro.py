@@ -75,7 +75,23 @@ def pie(c, izq, pagina):
     rellenar(c, GRIS); c.setFont("Helvetica", 7.5); c.drawString(MARGEN, 36, T(izq)[:90]); c.drawRightString(W - MARGEN, 36, str(pagina))
 
 
-def fondo(c, rgb): rellenar(c, rgb); c.rect(0, 0, W, H, fill=1, stroke=0)
+def fondo(c, rgb): c.oscuro = rgb == VERDE; rellenar(c, rgb); c.rect(0, 0, W, H, fill=1, stroke=0)
+
+
+class Lienzo(canvas.Canvas):
+    """Canvas que firma cada página al cerrarla, con las direcciones pulsables."""
+    oscuro = False
+
+    def showPage(self):
+        partes = (("Creado por ", None), ("https://mafede.i234.me", True), (" desde la web ", None), ("https://mafede.i234.me/recetas", True))
+        self.saveState(); rellenar(self, (0.86, 0.90, 0.87) if self.oscuro else GRIS); self.setFont("Helvetica", 7.5)
+        x = (W - self.stringWidth("".join(t for t, _ in partes), "Helvetica", 7.5)) / 2
+        for t, enlace in partes:
+            ancho = self.stringWidth(t, "Helvetica", 7.5); self.drawString(x, 20, t)
+            if enlace: self.linkURL(t, (x, 18, x + ancho, 28), relative=0)
+            x += ancho
+        self.restoreState(); self.oscuro = False
+        super().showPage()
 
 
 # ------------------------------------------------------------------ página de receta
@@ -153,7 +169,7 @@ def pagina_receta(c, r, pagina, num=None, pie_txt="", img=None, imagenes_leer=No
 
 def pdf_receta(r, imagen_bytes=None):
     """PDF de una sola receta (para compartir)."""
-    b = io.BytesIO(); c = canvas.Canvas(b, pagesize=A4); c.setTitle(T(r.get("titulo")) or "Receta"); c.setAuthor("Recetas")
+    b = io.BytesIO(); c = Lienzo(b, pagesize=A4); c.setTitle(T(r.get("titulo")) or "Receta"); c.setAuthor("Recetas")
     pagina_receta(c, r, 1, None, "Receta compartida desde la app Recetas", foto(imagen_bytes, 222, 276)); c.save(); return b.getvalue()
 
 
@@ -173,7 +189,7 @@ def libro(titulo, recetas, imagenes, subtitulo=""):
     imgs = {r["id"]: foto(imagenes.get(r["id"]), 222, 276) for r in recetas}
     mini = {r["id"]: foto(imagenes.get(r["id"]), 34, 34, 70) for r in recetas}
     def dibujar(numeros):
-        b = io.BytesIO(); c = canvas.Canvas(b, pagesize=A4); c.setTitle(T(titulo)); c.setAuthor("Recetas"); pie_t = T(titulo)
+        b = io.BytesIO(); c = Lienzo(b, pagesize=A4); c.setTitle(T(titulo)); c.setAuthor("Recetas"); pie_t = T(titulo)
         pag = [1]; reg = {}; sec_pag = {}
         # portada
         fondo(c, VERDE); mosaico = [imagenes.get(r["id"]) for r in recetas if imagenes.get(r["id"])][:6]
