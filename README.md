@@ -177,3 +177,9 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 ## Enviar una receta a Cookidoo (opcional, experimental)
 En **Ajustes → Cookidoo · Thermomix** cada usuario guarda su cuenta de Cookidoo (la contraseña se cifra en la base con una clave derivada de `JWT_SECRET` y nunca se devuelve al navegador; se prueba la conexión al guardar) y marca **qué recetarios son de Thermomix**. En las recetas de esos recetarios aparece **Enviar a Cookidoo**, que crea una **receta propia nueva** en tu cuenta (nunca modifica ni borra nada) para cocinarla en la TM6/TM7 con Guided Cooking. Usa el servidor MCP no oficial [`cookidoo-mcp`](https://github.com/vitaliemiron/cookidoo-mcp), instalado en la imagen y lanzado como subproceso; primero valida (`dry_run`) y después sube. No necesita variables de entorno.
 Es una integración no oficial: puede dejar de funcionar si Cookidoo cambia, y por ahora la receta llega como texto, sin ajustes de máquina (temperatura, velocidad y tiempo).
+
+## Compartir el atajo con otra persona (importante)
+El atajo lleva **tu clave** dentro (cabecera `Authorization: Bearer …`). Si se lo envías tal cual a otra persona, sus recetas se guardan **en tu cuenta** y ve **tus** recetarios. Para compartirlo:
+1. En tu atajo, sustituye la clave por una variable: acción «Texto» con la clave al principio del atajo y úsala en las tres cabeceras `Authorization`; activa en esa acción *Preguntar al importar* (ajustes del atajo → Preguntas al importar) para que cada persona escriba la suya al instalarlo.
+2. La otra persona abre la app **con su cuenta**, Ajustes → Atajo del iPhone → **Copiar solo mi clave**, y la pega cuando el atajo se la pida.
+3. Si ya compartiste el atajo con la clave puesta, **revoca esa clave** en Ajustes (lista de claves → Revocar) y crea otra para ti.
