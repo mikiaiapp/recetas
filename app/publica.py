@@ -13,8 +13,15 @@ def pagina(r, token):
     nut = ""
     if n and n.get("kcal") is not None:
         f = lambda v: str(round(float(v or 0), 1)).replace(".0", "").replace(".", ",")
-        filas = [("Energía", f(n.get("kcal")) + " kcal"), ("Grasas", f(n.get("grasas")) + " g"), ("Carbohidratos", f(n.get("carbohidratos")) + " g"), ("Proteínas", f(n.get("proteinas")) + " g"), ("Fibra", f(n.get("fibra")) + " g"), ("Sal", f(n.get("sal")) + " g")]
-        nut = "<h2>Valores nutricionales <small>por ración%s</small></h2><table>%s</table>" % (" · estimación" if n.get("estimado") is not False else "", "".join("<tr><td>%s</td><td><b>%s</b></td></tr>" % (a, b) for a, b in filas))
+        U = {"kcal": 700, "grasas": 25, "saturadas": 7, "azucares": 15, "sal": 1.5}
+        filas = [("Energía", f(n.get("kcal")) + " kcal", "kcal", 0), ("Grasas", f(n.get("grasas")) + " g", "grasas", 0), ("de las cuales saturadas", f(n.get("saturadas")) + " g", "saturadas", 1), ("Carbohidratos", f(n.get("carbohidratos")) + " g", None, 0),
+                 ("de los cuales azúcares", f(n.get("azucares")) + " g", "azucares", 1), ("Fibra", f(n.get("fibra")) + " g", None, 0), ("Proteínas", f(n.get("proteinas")) + " g", None, 0), ("Sal", f(n.get("sal")) + " g", "sal", 0)]
+        def alto(k):
+            try: return bool(k) and float(n.get(k) or 0) > U[k]
+            except (TypeError, ValueError): return False
+        hay = any(alto(k) for _, _, k, _ in filas)
+        nut = "<h2>Valores nutricionales <small>por ración%s</small></h2><table>%s</table>%s" % (" · estimación" if n.get("estimado") is not False else "", "".join('<tr class="%s"><td>%s</td><td><b%s>%s</b></td></tr>' % ("sub" if s else "", a, ' class="alto"' if alto(k) else "", b) for a, b, k, s in filas),
+                                                                                                 '<p class="alto" style="font-size:.8rem;margin:6px 0 0">En rojo: por encima de lo aconsejable por ración en una dieta saludable (orientativo).</p>' if hay else "")
     return """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>%(t)s</title><meta property="og:title" content="%(t)s"><meta property="og:type" content="article">
 <style>
@@ -24,6 +31,7 @@ main{max-width:720px;margin:0 auto;padding:18px 18px 60px}h1{font-family:"Arial 
 h2{font-family:"Arial Black",Arial,sans-serif;text-transform:uppercase;font-size:1rem;margin:26px 0 8px;border-top:3px solid var(--ink);padding-top:8px}
 ul,ol{padding-left:1.3rem;margin:0}li{margin-bottom:7px}.orig{margin-top:26px;font-size:.9rem;color:var(--mut);word-break:break-all}.orig a{color:var(--ink)}
 .acciones{margin-top:26px}button{font:inherit;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:8px;box-shadow:0 4px 0 var(--ink);cursor:pointer}
+tr.sub td:first-child{padding-left:14px;color:var(--mut);font-size:.92em}.alto{color:#c0262d}b.alto{font-weight:900}
 table{border-collapse:collapse;width:100%%;max-width:340px}td{padding:4px 0;border-bottom:1px solid #ddd5c3}td:last-child{text-align:right}h2 small{font:400 .72rem Arial;text-transform:none;color:var(--mut)}.bt{display:inline-block;font-weight:700;border:1px solid var(--ink);background:var(--lima);color:var(--ink);padding:.65rem 1.1rem;border-radius:8px;box-shadow:0 4px 0 var(--ink);text-decoration:none}
 footer{margin-top:34px;color:var(--mut);font-size:.8rem}@media print{body{background:#fff}.acciones,footer{display:none}main{padding:0}h1{font-size:1.4rem}}
 </style></head><body><main>%(foto)s<h1>%(t)s</h1><p class="meta">%(meta)s</p>

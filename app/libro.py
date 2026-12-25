@@ -9,6 +9,8 @@ W, H = A4
 VERDE, ORO, GRANATE = (0.118, 0.290, 0.227), (0.722, 0.502, 0.184), (0.545, 0.184, 0.235)
 CREMA, CAJA, GRIS, TINTA = (0.965, 0.945, 0.906), (0.933, 0.945, 0.918), (0.42, 0.40, 0.36), (0.10, 0.10, 0.10)
 MARGEN = 42
+ROJO = (0.753, 0.149, 0.176)
+UMBRAL = {"kcal": 700, "grasas": 25, "saturadas": 7, "azucares": 15, "sal": 1.5}      # por ración; aviso orientativo (dieta saludable)
 SECCIONES = [("entrante", "Entrantes", VERDE), ("primero", "Primeros", (0.48, 0.34, 0.10)), ("segundo", "Segundos", GRANATE), ("postre", "Postres", GRANATE), ("", "Otras recetas", VERDE)]
 _SUST = {"→": "->", "←": "<-", "≥": ">=", "≤": "<=", "≈": "~", "×": "x", "✓": "", "★": "", "☆": "", "’": "'", "‘": "'", "–": "-", "—": "-", "…": "..."}
 
@@ -130,15 +132,23 @@ def pagina_receta(c, r, pagina, num=None, pie_txt="", img=None, imagenes_leer=No
     n = r.get("nutricion") or None
     if isinstance(n, dict) and n.get("kcal") is not None:
         f = lambda v: str(round(float(v), 1)).replace(".0", "").replace(".", ",")
-        filas = [("Energía", f(n.get("kcal")) + " kcal"), ("Grasas", f(n.get("grasas", 0)) + " g"), ("Carbohidratos", f(n.get("carbohidratos", 0)) + " g"), ("Proteínas", f(n.get("proteinas", 0)) + " g"), ("Fibra", f(n.get("fibra", 0)) + " g"), ("Sal", f(n.get("sal", 0)) + " g")]
-        hn = 40 + len(filas) * 13
+        filas = [("Energía", f(n.get("kcal")) + " kcal", "kcal", 0), ("Grasas", f(n.get("grasas", 0)) + " g", "grasas", 0), ("de las cuales saturadas", f(n.get("saturadas", 0)) + " g", "saturadas", 1), ("Carbohidratos", f(n.get("carbohidratos", 0)) + " g", None, 0),
+                 ("de los cuales azúcares", f(n.get("azucares", 0)) + " g", "azucares", 1), ("Fibra", f(n.get("fibra", 0)) + " g", None, 0), ("Proteínas", f(n.get("proteinas", 0)) + " g", None, 0), ("Sal", f(n.get("sal", 0)) + " g", "sal", 0)]
+        def alto(k):
+            try: return bool(k) and float(n.get(k) or 0) > UMBRAL[k]
+            except (TypeError, ValueError): return False
+        hay = any(alto(k) for _, _, k, _ in filas)
+        hn = 40 + len(filas) * 13 + (12 if hay else 0)
         if yr - hn > 60:
             rellenar(c, (1, 1, 1)); c.roundRect(xr, yr - hn, wr, hn, 9, fill=1, stroke=0); trazo(c, (0.85, 0.82, 0.75)); c.roundRect(xr, yr - hn, wr, hn, 9, fill=0, stroke=1)
             rellenar(c, VERDE); c.setFont("Times-Bold", 11.5); c.drawString(xr + 14, yr - 18, "Valores nutricionales")
             rellenar(c, GRIS); c.setFont("Helvetica-Oblique", 7); c.drawRightString(xr + wr - 14, yr - 18, "por ración" + (" · estimación" if n.get("estimado") is not False else ""))
             yy = yr - 33
-            for a, b in filas:
-                rellenar(c, TINTA); c.setFont("Helvetica", 8.8); c.drawString(xr + 14, yy, a); c.setFont("Helvetica-Bold", 8.8); c.drawRightString(xr + wr - 14, yy, b); yy -= 13
+            for a_, b_, k_, sub in filas:
+                rojo = alto(k_)
+                rellenar(c, GRIS if sub else TINTA); c.setFont("Helvetica", 8.6 if sub else 8.8); c.drawString(xr + 14 + (10 if sub else 0), yy, a_)
+                rellenar(c, ROJO if rojo else TINTA); c.setFont("Helvetica-Bold", 8.8); c.drawRightString(xr + wr - 14, yy, b_); yy -= 13
+            if hay: rellenar(c, ROJO); c.setFont("Helvetica-Oblique", 6.8); c.drawString(xr + 14, yy - 1, "En rojo: por encima de lo aconsejable por ración (orientativo)")
             yr -= hn + 10
     y = min(yb - 18, yr) - 6
     # pasos
