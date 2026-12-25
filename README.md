@@ -94,7 +94,7 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 1. En **Ajustes → Atajo del iPhone** pulsa **Copiar prompt del atajo**: crea solo tu clave (personal y revocable; solo sirve para guardar recetas y listar tus recetarios) y la incluye, con tu dirección, en el prompt. Las claves que nunca se usaron se sustituyen.
 2. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
 
-Si el generador no lo consigue, la app trae también los pasos para montarlo a mano. Si algo falla, el mensaje de la notificación dice qué faltaba.
+Si el generador no lo consigue, la app trae también los pasos para montarlo a mano. Al guardar se abre la receta; solo si algo falla sale una notificación que dice qué faltaba.
 
 <details><summary>Prompt para el generador de atajos (con «TU_DOMINIO» y «TU_CLAVE»)</summary>
 
@@ -114,11 +114,11 @@ Configuración del atajo: que aparezca en la hoja de Compartir («Mostrar en la 
    - URL: https://TU_DOMINIO/api/importar
    - Método: POST
    - Cabeceras: «Authorization» = Bearer TU_CLAVE y «Content-Type» = application/json
-   - Cuerpo de la solicitud: JSON con cuatro campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea) «portapapeles» = la variable «Portapapeles» (sirve para Facebook: copia antes la descripción de la publicación) y «v» = 4 (la versión del atajo; no la cambies).
+   - Cuerpo de la solicitud: JSON con cuatro campos de tipo texto: «texto» = la variable «Texto» (contiene el enlace; la app lo localiza sola) y «recetario» = la variable «Destinos» (varios nombres, uno por línea) «portapapeles» = la variable «Portapapeles» (sirve para Facebook: copia antes la descripción de la publicación) y «v» = 5 (la versión del atajo; no la cambies).
 6. «Obtener diccionario de» el contenido de la URL.
 7. «Obtener valor del diccionario» con la clave «mensaje» y guárdalo en una variable «Mensaje». Si no existe «mensaje», usa el valor de la clave «error».
-8. «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje».
-9. «Obtener valor del diccionario» (del paso 6) con la clave «abrir»; si existe, «Abrir URL» con ese valor para ver la receta guardada.
+8. «Obtener valor del diccionario» (del paso 6) con la clave «abrir» y guárdalo en una variable «Abrir».
+9. «Si» «Abrir» tiene algún valor: «Abrir URL» con «Abrir» para ver la receta guardada. «Si no» (algo ha fallado): «Mostrar notificación» con el título «Recetas» y el cuerpo «Mensaje». Termina el «Si».
 
 No pidas más confirmaciones y no añadas más acciones.
 ```
