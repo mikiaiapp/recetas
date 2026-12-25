@@ -183,3 +183,6 @@ El atajo lleva **tu clave** dentro (cabecera `Authorization: Bearer …`). Si se
 1. En tu atajo, sustituye la clave por una variable: acción «Texto» con la clave al principio del atajo y úsala en las tres cabeceras `Authorization`; activa en esa acción *Preguntar al importar* (ajustes del atajo → Preguntas al importar) para que cada persona escriba la suya al instalarlo.
 2. La otra persona abre la app **con su cuenta**, Ajustes → Atajo del iPhone → **Copiar solo mi clave**, y la pega cuando el atajo se la pida.
 3. Si ya compartiste el atajo con la clave puesta, **revoca esa clave** en Ajustes (lista de claves → Revocar) y crea otra para ti.
+
+## Atajo sencillo, sin clave ni IA (desde 25/12/2026)
+Alternativa que **no lleva ninguna clave** y se crea a mano en un minuto (o se comparte tal cual): «Guardar receta» en la hoja de compartir (URLs y Texto) → *Obtener texto de* la entrada → *Codificar URL* → *Abrir URL* `https://<app>/?guardar=` + el texto codificado. Se abre la app en Safari (si no hay sesión, pide entrar y vuelve sola), pregunta **en qué recetario** guardar y guarda con el mismo lector de siempre. Limitaciones: abre Safari (no la app instalada) y la sesión de Safari es distinta de la de la app de la pantalla de inicio. El atajo con clave sigue existiendo para guardar sin salir de la app de origen.

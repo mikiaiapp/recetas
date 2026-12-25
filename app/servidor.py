@@ -67,7 +67,7 @@ class H(BaseHTTPRequestHandler):
     def _auth(self, permitir_token=False):
         self._renovar = None; e = self._usuario(permitir_token)
         if e: return e
-        if self.command == "GET" and not self.path.startswith("/api"): self._resp(302, "", "text/plain", {"Location": "/login"})
+        if self.command == "GET" and not self.path.startswith("/api"): self._resp(302, "", "text/plain", {"Location": "/login?next=" + urllib.parse.quote(self.path, safe="") if self.path.startswith("/?") else "/login"})
         else: self._err("sesión no iniciada", 401)
         return None
     def _cuerpo(self, maximo=200_000):
