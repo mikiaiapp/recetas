@@ -28,7 +28,7 @@ def _libro_hilo(job, email, titulo, ids):
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
               "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
-              "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+              "icons": [{"src": "/icon-192.png?v=2", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png?v=2", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
 
 def _campo(d, *claves):
     """Valor de texto de la primera clave (sin distinguir mayúsculas) que lo tenga; las listas se unen por líneas; los diccionarios cuentan como vacíos."""

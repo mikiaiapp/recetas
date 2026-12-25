@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f6f1e7"><meta name="robots" content="noindex,nofollow">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Recetas">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/favicon.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <title>Recetas</title>
 <style>
 :root{--bg:#eef3f9;--s:#ffffff;--s2:#e1eaf5;--ink:#0b1a2b;--mut:#5a6b80;--pine:#12345a;--wine:#b3261e;--gold:#ff6b2c;--line:#d3deec;--head:#12345a;--azul:#2563eb}
@@ -201,7 +201,7 @@ header #cab::after{margin:6px auto 0}header #sub{text-align:center;width:100%}
 .btn>i.lg.instagram{background:linear-gradient(45deg,#f9ce34,#ee2a7b 50%,#6228d7)}.btn>i.lg.tiktok{background:#010101}.btn>i.lg.youtube{background:#e62117}.btn>i.lg.facebook{background:#1877f2}.sheet .op>i.lg.pdf{background:#c0271d}
 </style></head><body>
 <!--USUARIO-->
-<header><img src="/icon-192.png" alt=""><span id="cab">Recetas</span><div id="sub" hidden></div></header>
+<header><img src="/icon-192.png?v=2" alt=""><span id="cab">Recetas</span><div id="sub" hidden></div></header>
 <main id="vista"></main>
 <nav><button data-v="rec"><b><i class="ic ic-libro"></i></b>Recetario</button><button data-v="desc"><b><i class="ic ic-brujula"></i></b>Descubrir</button><button data-v="add"><b><i class="ic ic-mas"></i></b>Guardar</button><button data-v="aj"><b><i class="ic ic-ajustes"></i></b>Ajustes</button></nav>
 <div id="hoja" class="hoja" hidden></div>
@@ -309,7 +309,7 @@ function pintaSel(){document.querySelectorAll(".card[data-id]").forEach(function
   $("#seln").textContent=n+(n===1?" receta":" recetas")}
 async function crearLibro(){var ids=Object.keys(E.sel||{});if(!ids.length){aviso("Toca las recetas que quieres en el libro");return}
   var rc=E.modo==="uno"?rcPorId(E.rc):null,t=prompt("Título del libro",rc&&rc.generico?rc.nombre:"Mis recetas");if(!t)return;
-  var fin=animCookidoo("Creando el libro de "+ids.length+" recetas…","/icon-192.png");
+  var fin=animCookidoo("Creando el libro de "+ids.length+" recetas…","/icon-192.png?v=2");
   try{var j=await api("POST","/api/libro",{titulo:t,ids:ids});for(var k=0;k<200;k++){await new Promise(function(r){setTimeout(r,1500)});var s=await api("GET","/api/libro/"+j.id);
       if(s.estado==="error")throw new Error(s.error||"No se ha podido crear el libro");if(s.estado==="listo")break}
     fin();E.sel=null;pintaSel();await compartirPdf("/api/libro/"+j.id+"/pdf",t+".pdf","Preparando el PDF…")}catch(e){fin();aviso(e.message)}}
@@ -484,7 +484,7 @@ async function vAjustes(){cabecera("Ajustes");var a=await api("GET","/api/atajo"
   $("#f_g").onclick=async function(){var m=$("#f_m");m.className="mut";m.textContent="Comprobando la fuente…";try{var d=await api("POST","/api/fuentes",{url:$("#f_u").value});m.className="ok";m.textContent="Añadida: "+d.nombre;$("#f_u").value="";cargarFuentes()}catch(e){m.className="er";m.textContent=e.message}}}
 async function cargarFuentes(){var d=await api("GET","/api/fuentes");$("#f_l").innerHTML=d.fuentes.map(function(f){return '<div class="fila" style="margin-top:8px"><span class="mut">'+esc(f.nombre)+'</span><button class="btn s" style="flex:none" data-f="'+f.id+'">Quitar</button></div>'}).join("")||'<span class="mut">Aún no has añadido ninguna.</span>';
   document.querySelectorAll("[data-f]").forEach(function(b){b.onclick=async function(){await api("DELETE","/api/fuentes/"+b.dataset.f);cargarFuentes()}})}
-async function compartirPdf(ruta,nombre,texto){var fin=animCookidoo(texto,"/icon-192.png");try{var rs=await fetch(ruta,{credentials:"same-origin"});if(!rs.ok){var t=await rs.text();var m;try{m=JSON.parse(t).error}catch(_){m=t}throw new Error(m||"No se ha podido generar el PDF")}
+async function compartirPdf(ruta,nombre,texto){var fin=animCookidoo(texto,"/icon-192.png?v=2");try{var rs=await fetch(ruta,{credentials:"same-origin"});if(!rs.ok){var t=await rs.text();var m;try{m=JSON.parse(t).error}catch(_){m=t}throw new Error(m||"No se ha podido generar el PDF")}
   var bl=await rs.blob();fin();var f=new File([bl],nombre.replace(/[\\/:*?"<>|]+/g," "),{type:"application/pdf"});
   if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:nombre});return}catch(e){if(e&&e.name==="AbortError")return}}
   var u=URL.createObjectURL(bl);window.open(u,"_blank")||(location.href=u)}finally{fin()}}
