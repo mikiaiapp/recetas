@@ -380,7 +380,7 @@ async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$
   var gen=E.rcs.filter(function(x){return x.generico}),em=(r.embed&&r.embed!=="-"?r.embed:"")||embedUrl(r.url),tieneImg=r.imagen&&r.imagen.charAt(0)==="/";
   h.innerHTML=barraHoja("Receta","",HINT_LISTA.replace(" · toca para abrir",""))+
    '<div class="caja f"><div class="foto" id="foto">'+fotoHtml(r.imagen,emo(r))+'</div></div>'+
-   '<h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+avisoAdap(r,"adp")+
+   '<h2>'+esc(r.titulo)+'</h2><div class="mut">'+(r.estado==="borrador"?'<span class="tag bor">borrador</span>':"")+esc([r.autor&&"@"+r.autor,r.plataforma,r.tiempo,r.raciones].filter(Boolean).join(" · "))+'</div>'+avisoAdap(r,"adp")+(d.traducible?'<div class="pista"><b>Parece estar en otro idioma.</b> <button class="btn s" id="trd" style="margin-top:6px">Traducir al castellano</button></div>':"")+
    (r.ingredientes.length?acc("Ingredientes",'<ul class="igrid">'+r.ingredientes.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ul>',1):"")+
    (r.ingredientes.length?acc("Valores nutricionales",'<div id="nutri">'+(r.nutricion?nutriHtml(r.nutricion)+(d.ia&&r.nutricion.estimado!==false?'<button class="btn s w" id="nutb" style="margin-top:6px">Recalcular con IA</button>':''):(d.ia?'<p class="mut">Se calculan solos al guardar la receta; en unos segundos aparecerán aquí.</p><button class="btn s w" id="nutb">Calcular ahora con IA (por ración)</button>':'<p class="mut">Disponible cuando la IA está activa.</p>'))+'</div>',0):"")+(r.pasos.length?acc("Preparación",'<ol>'+r.pasos.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+'</ol>',1):"")+
    (r.notas?acc("Notas",'<p>'+esc(r.notas)+'</p>',1):"")+
@@ -393,6 +393,7 @@ async function abrir(id){var d=await api("GET","/api/receta/"+id),r=d.receta,h=$
   E.items=E.items||{};E.items[id]=E.items[id]||r;$("#gzmt").textContent="Reubicar";$("#gzdt").textContent="Eliminar";
   gestoHoja(h,{der:mover,izq:async function(){if(await eliminar(id,null))h.hidden=true}});
   document.querySelectorAll("#chk input").forEach(function(c){c.onchange=async function(){var ids=[].map.call(document.querySelectorAll("#chk input:checked"),function(x){return +x.value});await api("POST","/api/receta/"+id+"/recetarios",{recetarios:ids})}});
+  if($("#trd"))$("#trd").onclick=async function(){var b=this;b.disabled=true;b.textContent="Traduciendo…";try{await api("POST","/api/receta/"+id+"/traducir",{});abrir(id)}catch(e){aviso(e.message);b.disabled=false;b.textContent="Traducir al castellano"}};
   $("#ed").onclick=function(){editar(r)};
   $("#cmp").onclick=function(){var s=document.createElement("div");s.className="sheet";
     s.innerHTML='<div><h3 style="margin:0 0 10px">Compartir «'+esc(r.titulo)+'»</h3><button class="op" data-i="pdf"><i class="lg pdf">'+IC.pdf+'</i><b>PDF de la receta</b> <span class="mut">foto, ingredientes, valores nutricionales, pasos y enlace al vídeo original</span></button><button class="op" data-i="enlace"><b>Enlace público</b> <span class="mut">cualquiera que lo tenga puede ver la receta</span></button></div>';

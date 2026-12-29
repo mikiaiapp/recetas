@@ -119,7 +119,7 @@ class H(BaseHTTPRequestHandler):
                 rid = int(ruta.rsplit("/", 1)[1]); r = A.obtener(rid, e)
                 if r and not r.get("embed") and r.get("url"): I.resolver_embed(rid); r = A.obtener(rid, e)
                 if r and r.get("embed") == "-": r["embed"] = ""
-                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "cookidoo": bool(A.cuenta_cookidoo(e) and A.en_thermomix(rid)), "cookidoo_foto": bool((A.cuenta_cookidoo(e) or {}).get("foto_auto"))}) if r else self._err("no existe", 404)
+                return self._json({"ok": True, "receta": r, "ia": bool(I.CLAVE_IA), "traducible": bool(not r.get("adaptada") and I.necesita_adaptar(r.get("titulo"), r.get("ingredientes"), r.get("pasos"))[0]), "cookidoo": bool(A.cuenta_cookidoo(e) and A.en_thermomix(rid)), "cookidoo_foto": bool((A.cuenta_cookidoo(e) or {}).get("foto_auto"))}) if r else self._err("no existe", 404)
             if ruta.startswith("/dimg/"):
                 b, ct = A.leer_foto_descubrir(ruta.rsplit("/", 1)[1]); return self._resp(200, b, ct, {"Cache-Control": "private, max-age=86400"}) if b else self._resp(404, "no encontrado", "text/plain")
             if ruta.startswith("/img/"):
@@ -230,6 +230,12 @@ class H(BaseHTTPRequestHandler):
                 job = secrets.token_urlsafe(10); LIBROS[job] = {"usuario": e, "estado": "generando", "t": time.time()}
                 import threading; threading.Thread(target=_libro_hilo, args=(job, e, str(b.get("titulo") or "Mis recetas")[:80], ids), daemon=True).start()
                 return self._json({"ok": True, "id": job})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/traducir"):
+                rid = int(ruta.split("/")[3])
+                if not A.obtener(rid, e): return self._err("no existe", 404)
+                if not I.CLAVE_IA: return self._err("la IA no está activada en el servidor")
+                if not I.traducir_receta(rid, True): return self._err("La IA no ha podido traducirla ahora; inténtalo de nuevo en un momento")
+                return self._json({"ok": True})
             if ruta.startswith("/api/receta/") and ruta.endswith("/compartir"):
                 tok = A.compartir_receta(int(ruta.split("/")[3]), e); return self._json({"ok": True, "url": (U.URL or "") + "/r/" + tok})
             if ruta.startswith("/api/receta/") and ruta.endswith("/cookidoo"):

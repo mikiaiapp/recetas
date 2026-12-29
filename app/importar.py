@@ -392,11 +392,12 @@ def nutricion_automatica(rid):
         if not n and " 429 " in " %s " % ULTIMO_ERROR: A.intento_nutricion(rid, -1)       # límite de Google: no cuenta como intento
     if n: A.guardar_nutricion_id(rid, n)
 
-def adaptar(datos):
+def adaptar(datos, forzar=False):
     """Si la receta viene en otro idioma o con unidades no españolas (tazas, onzas, libras, °F, pulgadas…), la traduce al castellano de España y convierte las medidas al sistema métrico con IA.
     Devuelve (datos, cambiado). Sin clave de IA, o si algo falla, devuelve los datos tal cual. Nunca cambia el número de ingredientes ni de pasos."""
     ing, pasos = list(datos.get("ingredientes") or []), list(datos.get("pasos") or [])
     idioma, unidades = necesita_adaptar(datos.get("titulo"), ing, pasos)
+    if forzar: idioma = True
     if not CLAVE_IA or not (idioma or unidades) or not (ing or pasos): return datos, False
     d = _gemini("Eres traductor de recetas de cocina. Traduce al castellano de España (si ya está en castellano, déjalo igual) y convierte TODAS las medidas al sistema español/métrico: tazas, onzas, libras, barras de mantequilla, "
                 "pulgadas y grados Fahrenheit pasan a gramos, kilos, mililitros, litros, centímetros y grados Celsius (usa gramos para sólidos y mililitros para líquidos; 1 taza de harina ≈ 125 g, de azúcar ≈ 200 g, de líquido ≈ 240 ml; 1 stick de mantequilla = 115 g); "
@@ -412,18 +413,20 @@ def adaptar(datos):
     if "notas" in datos or d.get("notas"): nuevo["notas"] = str(d.get("notas") or datos.get("notas") or "")
     return nuevo, True
 
-def traducir_receta(rid):
-    """Segundo plano: adapta (traduce y convierte unidades) una receta ya guardada. Se mira una sola vez (trad_intento): 9 = revisada."""
+def traducir_receta(rid, forzar=False):
+    """Segundo plano (o a petición con forzar=True): adapta (traduce y convierte unidades) una receta ya guardada. Se mira una sola vez (trad_intento): 9 = revisada."""
     c = A.con(); r = c.execute("SELECT titulo, ingredientes, pasos, tiempo, notas FROM recetas WHERE id=?", (rid,)).fetchone()
     if not r: return
     datos = {"titulo": r["titulo"], "ingredientes": json.loads(r["ingredientes"] or "[]"), "pasos": json.loads(r["pasos"] or "[]"), "tiempo": r["tiempo"], "notas": r["notas"]}
     idioma, unidades = necesita_adaptar(datos["titulo"], datos["ingredientes"], datos["pasos"])
-    if not (idioma or unidades): A.marcar_traduccion(rid, 9); return
-    nuevo, ok = adaptar(datos)
+    if not (idioma or unidades or forzar): A.marcar_traduccion(rid, 9); return
+    nuevo, ok = adaptar(datos, forzar)
+    if not ok and forzar: nuevo, ok = adaptar(datos, forzar)                       # a petición del usuario se reintenta una vez (la IA a veces cambia el número de pasos)
     if ok:
         c.execute("UPDATE recetas SET titulo=?, ingredientes=?, pasos=?, tiempo=?, notas=?, trad_intento=9, adaptada=?, original=? WHERE id=?", (nuevo["titulo"], json.dumps(nuevo["ingredientes"], ensure_ascii=False), json.dumps(nuevo["pasos"], ensure_ascii=False), nuevo.get("tiempo") or "", nuevo.get("notas") or "", nuevo.get("adaptada") or "", json.dumps(nuevo.get("original") or {}, ensure_ascii=False), rid))
     else: c.execute("UPDATE recetas SET trad_intento=COALESCE(trad_intento,0)+1 WHERE id=?", (rid,))          # fallo de la IA: hasta 2 intentos más (al llegar a 3 no se vuelve a mirar)
     if not ok and (c.execute("SELECT trad_intento FROM recetas WHERE id=?", (rid,)).fetchone()[0] or 0) >= 3: A.marcar_traduccion(rid, 9)
+    return ok
 
 def pie_tiktok(url, pagina):
     """Descripción (pie) de un vídeo de TikTok: de los datos de la página o, si no, del título de oEmbed; es donde suelen venir los ingredientes."""
