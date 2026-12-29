@@ -587,6 +587,9 @@ def borrar_recetario(rid, email):
             if not c.execute("SELECT 1 FROM recetario_receta WHERE receta_id=?", (x,)).fetchone(): asociar(x, recetario_propio(email), email)
         return len(recetas)
 
+def reabrir_traducciones():
+    """Una sola vez (tras mejorar la detección de idioma): las recetas ya revisadas y sin adaptar vuelven a revisarse."""
+    return con().execute("UPDATE recetas SET trad_intento=0 WHERE trad_intento=9 AND COALESCE(adaptada,'')=''").rowcount
 def pendientes_traducir(n=5): return [r["id"] for r in con().execute("SELECT id FROM recetas WHERE COALESCE(trad_intento,0)=0 ORDER BY id DESC LIMIT ?", (n,))]
 def marcar_traduccion(rid, valor): con().execute("UPDATE recetas SET trad_intento=? WHERE id=?", (valor, rid))
 

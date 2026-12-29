@@ -337,7 +337,7 @@ def _traducciones():
     while True:
         try:
             if I.CLAVE_IA and not I.ia_en_pausa():
-                for rid in A.pendientes_traducir(1): I.traducir_receta(rid)
+                for rid in A.pendientes_traducir(4): I.traducir_receta(rid)
         except Exception as x: print("[recetas] traducciones:", type(x).__name__, flush=True)
         time.sleep(12)
 
@@ -357,6 +357,10 @@ def main():
     print(f"Recetas escuchando en el puerto {puerto} · registro {'abierto' if U.ABIERTO else 'cerrado'}", flush=True)
     try: print("[recetas] propuestas de Descubrir sin receta marcadas como descartadas:", A.depurar_descubrir(), flush=True)
     except Exception as x: print("[recetas] depurar:", type(x).__name__, flush=True)
+    try:
+        marca = os.path.join(os.environ.get("DATA_DIR", "/data"), ".traduccion_v2")
+        if not os.path.exists(marca): print("[recetas] recetas que se vuelven a revisar por idioma:", A.reabrir_traducciones(), flush=True); open(marca, "w").write("1")
+    except Exception as x: print("[recetas] traducción:", type(x).__name__, flush=True)
     try: print("[recetas] recetas sin foto con intentos renovados:", A.reabrir_fotos(), flush=True)
     except Exception as x: print("[recetas] fotos:", type(x).__name__, flush=True)
     import threading; threading.Thread(target=_fotos, daemon=True).start(); threading.Thread(target=_etiquetas, daemon=True).start(); threading.Thread(target=_traducciones, daemon=True).start(); threading.Thread(target=_nutriciones, daemon=True).start()

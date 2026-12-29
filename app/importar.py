@@ -325,7 +325,9 @@ def necesita_adaptar(titulo, ingredientes, pasos):
     """(otro_idioma, unidades_no_españolas) por heurística sobre el texto de la receta."""
     txt = " ".join([titulo or ""] + list(ingredientes or []) + list(pasos or []))
     palabras = re.findall(r"[a-záéíóúñü]+", txt.lower()); es = sum(1 for w in palabras if w in ES); en = sum(1 for w in palabras if w in EN)
-    return (en > es and en >= 3), bool(IMPERIAL.search(txt))
+    n = len(palabras); raros = len(re.findall(r"[èêëçàùîïôûœãõì]", txt.lower()))       # letras que no existen en castellano: francés, catalán, portugués, italiano…
+    otro = (en > es and en >= 3) or (n >= 8 and es / n < 0.08) or raros >= 3
+    return otro, bool(IMPERIAL.search(txt))
 
 def _numero(v):
     m = re.search(r"(\d+(?:[.,]\d+)?)", str(v or ""))
@@ -401,6 +403,7 @@ def adaptar(datos):
                 "las cucharadas y cucharaditas se mantienen. Redondea a cifras cómodas (por ejemplo 237 ml → 240 ml; 350 °F → 180 °C). NO cambies las cantidades salvo por la conversión, NO añadas ni quites ingredientes ni pasos y conserva el orden y el número de elementos. "
                 'Responde solo JSON con: titulo, ingredientes (lista), pasos (lista), tiempo (texto breve como «45 min»), notas (texto, vacío si no hay).\n\nReceta:\n' + json.dumps({"titulo": datos.get("titulo"), "ingredientes": ing, "pasos": pasos, "tiempo": datos.get("tiempo") or "", "notas": datos.get("notas") or ""}, ensure_ascii=False))
     if not d or len(d.get("ingredientes") or []) != len(ing) or len(d.get("pasos") or []) != len(pasos): return datos, False
+    if [str(x) for x in d["ingredientes"]] == [str(x) for x in ing] and [str(x) for x in d["pasos"]] == [str(x) for x in pasos]: return datos, False      # la IA no ha cambiado nada: ya estaba en castellano
     nuevo = dict(datos); nuevo["ingredientes"] = [str(x) for x in d["ingredientes"]]; nuevo["pasos"] = [str(x) for x in d["pasos"]]
     nuevo["adaptada"] = "traducida al castellano y medidas convertidas al sistema español" if idioma and unidades else ("traducida al castellano" if idioma else "medidas convertidas al sistema español")
     nuevo["original"] = {"titulo": datos.get("titulo"), "ingredientes": ing, "pasos": pasos, "tiempo": datos.get("tiempo") or "", "notas": datos.get("notas") or ""}
