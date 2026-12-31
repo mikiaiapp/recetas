@@ -855,6 +855,33 @@ def _gemini_vision(prompt, imagenes):
     except Exception as e:
         print("[recetas] visión:", type(e).__name__, flush=True); return None
 
+def _gemini_video(prompt, url):
+    """Gemini con un vídeo de YouTube como entrada (enlace público; función en vista previa de la API). Devuelve el JSON de la respuesta o None."""
+    if not CLAVE_IA: return None
+    try:
+        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": [{"text": prompt}, {"file_data": {"file_uri": url}}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        d = json.loads(json.load(urllib.request.urlopen(r, timeout=240))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
+    except Exception as e:
+        print("[recetas] vídeo:", type(e).__name__, str(e)[:100], flush=True); return None
+
+def transcribir_video(rid, email):
+    """Receta de un vídeo de YouTube que no la trae escrita: Gemini lo ve y lo escucha y rellena ingredientes y pasos. Solo lo que se dice o se ve; queda marcada como transcrita para revisarla."""
+    r = A.obtener(rid, email)
+    if not r: raise ValueError("no existe")
+    if not re.search(r"youtube\.com|youtu\.be", r.get("url") or "", re.I): raise ValueError("Solo se pueden transcribir vídeos de YouTube")
+    if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")
+    d = _gemini_video("Mira y escucha este vídeo de cocina y escribe su receta EN ESPAÑOL. Usa SOLO lo que se dice o se ve en el vídeo (voz, texto en pantalla, subtítulos); no inventes ingredientes, cantidades ni pasos. "
+                      "Si una cantidad no se dice, no la pongas. Si el vídeo no es una receta, deja ingredientes y pasos vacíos. Responde solo JSON con: titulo (nombre del plato), ingredientes (lista, una línea por ingrediente), pasos (lista, uno por paso), "
+                      "tiempo (texto breve o vacío), raciones (texto o vacío), notas (aclaraciones útiles o vacío).", r["url"])
+    ing = [str(x).strip() for x in (d or {}).get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in (d or {}).get("pasos") or [] if str(x).strip()]
+    if not (ing and pasos): raise ValueError("No he podido sacar la receta del vídeo (puede ser privado, sin voz o no ser una receta). Inténtalo de nuevo más tarde")
+    nota = "Transcrita del vídeo con IA: conviene revisar las cantidades y los pasos." + ("\n" + str(d.get("notas")) if d.get("notas") else "")
+    c = A.con()
+    c.execute("UPDATE recetas SET ingredientes=?, pasos=?, estado='guardada', notas=?, tiempo=CASE WHEN COALESCE(tiempo,'')='' THEN ? ELSE tiempo END, raciones=CASE WHEN COALESCE(raciones,'')='' THEN ? ELSE raciones END, trad_intento=0 WHERE id=?",
+              (json.dumps(ing[:60], ensure_ascii=False), json.dumps(pasos[:60], ensure_ascii=False), (str(r.get("notas") or "") + ("\n" if r.get("notas") else "") + nota)[:2000], str(d.get("tiempo") or "")[:100], str(d.get("raciones") or "")[:100], int(rid)))
+    return A.obtener(rid, email)
+
 def importar_fotos(imagenes, email):
     """Receta a partir de una o varias fotos o capturas (libro, tele, historia de Instagram…): Gemini con visión lee lo que se ve, sin inventar. Devuelve (receta, mensaje)."""
     if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")

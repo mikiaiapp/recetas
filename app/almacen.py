@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS vistas(espacio INTEGER, clave TEXT, PRIMARY KEY(espac
 CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
 CREATE TABLE IF NOT EXISTS cookidoo_cuentas(usuario TEXT PRIMARY KEY, email TEXT NOT NULL, clave TEXT NOT NULL, pais TEXT DEFAULT 'es', idioma TEXT DEFAULT 'es');
 CREATE TABLE IF NOT EXISTS youtube_claves(usuario TEXT PRIMARY KEY, clave TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS valoraciones(receta_id INTEGER, usuario TEXT, estrellas INTEGER, PRIMARY KEY(receta_id, usuario));
+CREATE TABLE IF NOT EXISTS hechas(id INTEGER PRIMARY KEY, receta_id INTEGER NOT NULL, usuario TEXT NOT NULL, fecha TEXT NOT NULL, comentario TEXT DEFAULT '', estrellas INTEGER, foto INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
 """
 
@@ -398,6 +400,54 @@ def youtube_clave(email):
     r = con().execute("SELECT clave FROM youtube_claves WHERE usuario=?", (email,)).fetchone(); return r["clave"] if r else ""
 def youtube_clave_guardar(email, cifrada): con().execute("INSERT OR REPLACE INTO youtube_claves VALUES(?,?)", (email, cifrada))
 def youtube_clave_borrar(email): con().execute("DELETE FROM youtube_claves WHERE usuario=?", (email,))
+DIR_IMG_H = os.path.join(os.environ.get("DATA_DIR", "/data"), "img_h")
+def valorar(rid, email, estrellas):
+    """Nota propia de 1 a 5 estrellas (0 la quita). Es del usuario: cada persona del espacio tiene la suya."""
+    if not obtener(int(rid), email): raise ValueError("no existe")
+    e = max(0, min(5, int(estrellas or 0)))
+    if e: con().execute("INSERT OR REPLACE INTO valoraciones VALUES(?,?,?)", (int(rid), email, e))
+    else: con().execute("DELETE FROM valoraciones WHERE receta_id=? AND usuario=?", (int(rid), email))
+    return e
+def valoracion(rid, email):
+    r = con().execute("SELECT estrellas FROM valoraciones WHERE receta_id=? AND usuario=?", (int(rid), email)).fetchone(); return r["estrellas"] if r else 0
+def hecha_nueva(rid, email, fecha, comentario="", foto=None):
+    """Apunta que has cocinado la receta (fecha, comentario y, opcional, foto del resultado). Devuelve el id del apunte."""
+    if not obtener(int(rid), email): raise ValueError("no existe")
+    fecha = str(fecha or "")[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha): fecha = time.strftime("%Y-%m-%d")
+    hid = con().execute("INSERT INTO hechas(receta_id, usuario, fecha, comentario) VALUES(?,?,?,?)", (int(rid), email, fecha, str(comentario or "")[:1000])).lastrowid
+    if foto and len(foto) <= 4_500_000:
+        ext, _ = _tipo_imagen(foto)
+        if ext:
+            os.makedirs(DIR_IMG_H, exist_ok=True); open(os.path.join(DIR_IMG_H, "%d.%s" % (hid, ext)), "wb").write(foto); con().execute("UPDATE hechas SET foto=1 WHERE id=?", (hid,))
+    return hid
+def hechas(rid, email):
+    return [dict(r) for r in con().execute("SELECT id, fecha, comentario, foto FROM hechas WHERE receta_id=? AND usuario=? ORDER BY fecha DESC, id DESC", (int(rid), email))]
+def hecha_borrar(hid, email):
+    """Quita un apunte del historial (solo el tuyo); no toca la receta."""
+    r = con().execute("SELECT id FROM hechas WHERE id=? AND usuario=?", (int(hid), email)).fetchone()
+    if not r: raise ValueError("no existe")
+    con().execute("DELETE FROM hechas WHERE id=?", (r["id"],))
+    if os.path.isdir(DIR_IMG_H):
+        for f in os.listdir(DIR_IMG_H):
+            if f.split(".")[0] == str(r["id"]):
+                try: os.remove(os.path.join(DIR_IMG_H, f))
+                except OSError: pass
+def leer_foto_hecha(hid, email):
+    r = con().execute("SELECT id FROM hechas WHERE id=? AND usuario=? AND foto=1", (int(hid), email)).fetchone()
+    if r and os.path.isdir(DIR_IMG_H):
+        for f in os.listdir(DIR_IMG_H):
+            if f.split(".")[0] == str(r["id"]):
+                b = open(os.path.join(DIR_IMG_H, f), "rb").read(); return b, _tipo_imagen(b)[1]
+    return None, None
+def resumen_cocina(ids, email):
+    """{id: (estrellas, veces)} de las recetas pedidas, para las listas."""
+    out = {}
+    if not ids: return out
+    q = ",".join(str(int(i)) for i in ids)
+    for r in con().execute("SELECT receta_id, estrellas FROM valoraciones WHERE usuario=? AND receta_id IN (%s)" % q, (email,)): out[r["receta_id"]] = [r["estrellas"], 0]
+    for r in con().execute("SELECT receta_id, COUNT(*) n FROM hechas WHERE usuario=? AND receta_id IN (%s) GROUP BY receta_id" % q, (email,)): out.setdefault(r["receta_id"], [0, 0])[1] = r["n"]
+    return out
 def cuenta_cookidoo(email):
     r = con().execute("SELECT email, clave, pais, idioma, COALESCE(foto_auto,1) AS foto_auto FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
 def cuenta_cookidoo_guardar(email, ce, clave_cifrada, pais="es", idioma="es"):
