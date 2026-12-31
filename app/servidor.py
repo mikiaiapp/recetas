@@ -275,7 +275,10 @@ class H(BaseHTTPRequestHandler):
                 A.con().execute("UPDATE recetas SET cookidoo=? WHERE id=?", (time.strftime("%Y-%m-%d %H:%M"), rid)); return self._json({"ok": True, "mensaje": "Enviada a Cookidoo: búscala en «Mis recetas» (recetas creadas).", "detalle": txt})
             if ruta == "/api/youtube":
                 b = self._cuerpo(maximo=100_000); k = I.clave_youtube_de(b.get("clave") or b.get("texto"))
-                if not k: raise ValueError("No he encontrado ninguna clave de la API de YouTube (empieza por «AIza…») en lo que has pegado o subido")
+                if not k:
+                    t = str(b.get("clave") or b.get("texto") or "")
+                    if "client_secret" in t or "private_key" in t or '"installed"' in t or '"web"' in t: raise ValueError("Ese fichero es una credencial OAuth (la que usa el karaoke para tu lista de YouTube), no una clave de API. Crea una «Clave de API» en el mismo proyecto de Google Cloud (APIs y servicios → Credenciales → Crear credenciales → Clave de API), restríngela a «YouTube Data API v3» y pega aquí esa clave, que empieza por «AIza…»")
+                    raise ValueError("No he encontrado ninguna clave de la API de YouTube (empieza por «AIza…») en lo que has pegado o subido")
                 mal = I.probar_clave_youtube(k)
                 if mal: return self._err("YouTube no acepta esa clave: " + mal, 400)
                 A.youtube_clave_guardar(e, CK.cifrar(k)); return self._json({"ok": True})
