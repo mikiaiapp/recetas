@@ -621,7 +621,24 @@ def _gemini_busqueda(prompt):
     except Exception as e:
         print("[recetas] búsqueda con Gemini:", type(e).__name__, flush=True); return "", []
 
+_CACHE_ENLACES = {}                 # (sitio, consulta) -> (hora, enlaces): evita repetir la misma búsqueda y que el buscador nos limite
 def _enlaces_de(sitio, dominio, patron, consultas, n=16, prog=None):
+    """Con caché de 6 horas por búsqueda: si ya se hizo, se reutilizan los enlaces (sin volver a molestar al buscador) y solo se consulta lo nuevo."""
+    ahora = time.time(); previos, nuevas = [], []
+    for q in consultas:
+        h = _CACHE_ENLACES.get((sitio, q))
+        if h and ahora - h[0] < 6 * 3600: previos += h[1]
+        else: nuevas.append(q)
+    if previos: _p(prog, "reutilizo %d enlaces de búsquedas recientes…" % len(set(previos)))
+    links, motivo = ([], "")
+    if nuevas or not previos: links, motivo = _enlaces_de_red(sitio, dominio, patron, nuevas or consultas, n, prog)
+    if links:
+        for q in (nuevas or consultas): _CACHE_ENLACES[(sitio, q)] = (ahora, list(links))
+    for k in [k for k, v in _CACHE_ENLACES.items() if ahora - v[0] > 24 * 3600]: _CACHE_ENLACES.pop(k, None)
+    todo = list(dict.fromkeys(links + previos))[:max(n, 24)]
+    return todo, ("" if todo else motivo)
+
+def _enlaces_de_red(sitio, dominio, patron, consultas, n=16, prog=None):
     """Enlaces de publicaciones de una plataforma: DuckDuckGo, y si no responde Bing, y si tampoco Gemini con la búsqueda de Google. Devuelve (enlaces, motivo)."""
     corta = [re.sub(r"\s+ingredientes( y preparación)?", "", q).strip() for q in consultas]
     links, motivos = [], []
@@ -671,6 +688,47 @@ def _yt_candidatos(consultas, n=60, prog=None):
         rec(json.loads(m.group(1)))
     if not hubo: raise RuntimeError("YouTube")
     _p(prog, "✓ %d vídeos encontrados" % len(out))
+    return sorted(out, key=lambda x: -x["vistas"])[:n]
+
+_RE_CLAVE_YT = re.compile(r"AIza[0-9A-Za-z_\-]{30,}")
+def clave_youtube_de(texto):
+    """Clave de la API de YouTube a partir de lo que pegue o suba el usuario: la clave sola o un fichero JSON/texto que la contenga. '' si no hay."""
+    m = _RE_CLAVE_YT.search(str(texto or "")); return m.group(0) if m else ""
+
+def probar_clave_youtube(clave):
+    """Comprueba la clave con una consulta que cuesta 1 unidad de cuota. Devuelve '' si vale o el motivo del fallo."""
+    try:
+        urllib.request.urlopen(urllib.request.Request("https://www.googleapis.com/youtube/v3/videos?part=id&id=dQw4w9WgXcQ&key=" + urllib.parse.quote(clave)), timeout=12); return ""
+    except urllib.error.HTTPError as e:
+        try: msg = json.loads(e.read().decode("utf-8", "replace"))["error"]["message"]
+        except Exception: msg = "error %s" % e.code
+        return re.sub(r"<[^>]+>|\s+", " ", msg)[:160]
+    except Exception as e: return type(e).__name__
+
+def _yt_candidatos_api(consultas, clave, n=60, prog=None):
+    """Vídeos más vistos de YouTube con la API oficial (Data API v3): búsqueda por visualizaciones y detalle (descripción completa y estadísticas) en una sola pasada.
+    Cuota: 100 unidades por búsqueda y 1 por lote de detalles (el límite habitual es de 10 000 al día). Lanza RuntimeError si la API falla (cuota, clave…)."""
+    def llamar(ruta, **p):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request("https://www.googleapis.com/youtube/v3/" + ruta + "?" + urllib.parse.urlencode({**p, "key": clave})), timeout=20))
+        except urllib.error.HTTPError as e:
+            try: msg = json.loads(e.read().decode("utf-8", "replace"))["error"]["message"]
+            except Exception: msg = "error %s" % e.code
+            raise RuntimeError(re.sub(r"<[^>]+>|\s+", " ", msg)[:120])
+    ids = []
+    for i, q in enumerate(consultas):
+        _p(prog, "API de YouTube: «%s» (%d/%d)…" % (q[:34], i + 1, len(consultas)))
+        d = llamar("search", part="id", type="video", order="viewCount", maxResults=25, q=q, relevanceLanguage="es", regionCode="ES")
+        ids += [x["id"]["videoId"] for x in d.get("items", []) if x.get("id", {}).get("videoId") and x["id"]["videoId"] not in ids]
+    out = []
+    for k in range(0, len(ids), 50):
+        d = llamar("videos", part="snippet,statistics", id=",".join(ids[k:k + 50]), maxResults=50)
+        for v in d.get("items", []):
+            sn, st = v.get("snippet", {}), v.get("statistics", {}); mi = sn.get("thumbnails", {})
+            foto = (mi.get("maxres") or mi.get("high") or mi.get("medium") or {}).get("url") or "https://i.ytimg.com/vi/%s/hqdefault.jpg" % v["id"]
+            out.append({"url": "https://www.youtube.com/watch?v=" + v["id"], "titulo": sn.get("title", ""), "autor": sn.get("channelTitle", ""), "vistas": int(st.get("viewCount") or 0), "likes": int(st.get("likeCount") or 0),
+                        "comentarios": int(st.get("commentCount") or 0), "foto": foto, "desc": sn.get("description", ""), "desc_completa": True, "plataforma": "YouTube"})
+    if not out: raise RuntimeError("sin resultados")
+    _p(prog, "✓ %d vídeos (API oficial)" % len(out))
     return sorted(out, key=lambda x: -x["vistas"])[:n]
 
 def _yt_descripcion(url):
@@ -797,6 +855,26 @@ def _gemini_vision(prompt, imagenes):
     except Exception as e:
         print("[recetas] visión:", type(e).__name__, flush=True); return None
 
+def importar_fotos(imagenes, email):
+    """Receta a partir de una o varias fotos o capturas (libro, tele, historia de Instagram…): Gemini con visión lee lo que se ve, sin inventar. Devuelve (receta, mensaje)."""
+    if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")
+    if not imagenes: raise ValueError("falta la imagen")
+    d = _gemini_vision("Eres un lector de recetas de cocina. En las imágenes (fotos de un libro o revista, capturas de pantalla, historias de redes sociales…) lee la receta y devuélvela EN ESPAÑOL. Usa SOLO lo que se ve o se lee; no inventes ingredientes, cantidades ni pasos. "
+                       "Si no hay una receta legible, deja ingredientes y pasos vacíos. Responde solo JSON con las claves: titulo (nombre del plato), ingredientes (lista, una línea por ingrediente con su cantidad), pasos (lista de pasos), tiempo (texto breve como «45 min» o vacío), raciones (texto o vacío), "
+                       'tipo ("dulce"|"salado"|""), plato ("entrante"|"primero"|"segundo"|"postre"|""), sin_horno (true/false), notas (texto o vacío).', imagenes[:4])
+    if not d: raise ValueError("La IA no ha podido leer la imagen ahora; inténtalo de nuevo en un momento")
+    ing = [str(x).strip() for x in d.get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in d.get("pasos") or [] if str(x).strip()]
+    if not ing and not pasos: raise ValueError("No he encontrado ninguna receta legible en la imagen")
+    nuevo = {"titulo": str(d.get("titulo") or "Receta de una foto")[:200], "plataforma": "Foto", "tiempo": str(d.get("tiempo") or "")[:100], "raciones": str(d.get("raciones") or "")[:100], "ingredientes": ing, "pasos": pasos,
+             "tipo": d.get("tipo") if d.get("tipo") in ("dulce", "salado") else "", "plato": d.get("plato") if d.get("plato") in ("entrante", "primero", "segundo", "postre") else "", "sin_horno": bool(d.get("sin_horno")), "notas": str(d.get("notas") or "")}
+    ok = bool(ing and pasos); adaptada = False
+    if ok: nuevo, adaptada = adaptar(nuevo)
+    nuevo["estado"] = "guardada" if ok else "borrador"
+    r, creada = A.crear(nuevo, email)
+    A.guardar_imagen(r["id"], imagenes[0])
+    if ok: A.marcar_traduccion(r["id"], 9)
+    return r, ("Receta guardada desde la foto" + (" y traducida al castellano" if adaptada else "") + ". Revísala: la ha leído una IA." if ok else "Guardada como borrador: solo se ha podido leer una parte (faltan ingredientes o pasos). Revísala o complétala con Editar.")
+
 def refinar_foto(did, email):
     """Elige la mejor foto del plato terminado para una propuesta de Descubrir: en YouTube, entre la miniatura en máxima calidad y tres fotogramas del vídeo; con IA, la que mejor enseña el plato
     (sin personas en primer plano ni texto encima). Se hace una sola vez, al abrir la propuesta. Devuelve la ruta de la foto o ''."""
@@ -832,7 +910,7 @@ def _propuesta_social(c):
     """Propuesta de Descubrir a partir de una publicación, SOLO con receta escrita (ingredientes y pasos): la lee la IA (Gemini) y, si no, el lector básico de «Ingredientes / Preparación».
     Devuelve None si no trae receta."""
     desc = c.get("desc") or ""
-    if c["plataforma"] == "YouTube": desc = _yt_descripcion(c["url"]) or desc
+    if c["plataforma"] == "YouTube" and not c.get("desc_completa"): desc = _yt_descripcion(c["url"]) or desc
     e = {"titulo": c["titulo"], "url": c["url"], "desc": desc, "autor": c["autor"]}
     d = _receta_de_entrada(e) if (CLAVE_IA and len(desc) > 60) else None
     if d and not lista_valida(d.get("ing") or [], d.get("steps") or []): d = None
@@ -873,7 +951,7 @@ def _coincide(texto, inc, exc):
     return (not inc or any(k in n for k in inc)) and not any(k in n for k in exc)
 
 OBJETIVO = 30
-def actualizar(email, palabras="", plataformas=None, tipos=None):
+def actualizar(email, palabras="", plataformas=None, tipos=None, yt_clave=""):
     """Busca en YouTube, Instagram y TikTok las publicaciones de recetas con más visualizaciones (con las palabras del filtro y los tipos de plato elegidos o, sin ellos, la época del año) y añade a
     Descubrir hasta 30 propuestas nuevas CON RECETA ESCRITA (ingredientes y pasos: los lee la IA o, si no hay, el lector básico), que no estén ya guardadas ni vistas y repartidas entre las
     plataformas; además lee las fuentes propias del espacio, si las hay. Publica su progreso (fase, leídas, nuevas). Solo se ejecuta cuando el usuario lo pide; 1 minuto de espera entre búsquedas."""
@@ -891,7 +969,13 @@ def actualizar(email, palabras="", plataformas=None, tipos=None):
                 nonlocal n, rev, coin, desc, fallos
                 listas = {}
                 from concurrent.futures import ThreadPoolExecutor
-                activas = [(nombre, fn, et) for nombre, fn, et in (("youtube", _yt_candidatos, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")) if nombre in plat]
+                def yt(qs, prog=None):                       # con clave de la API oficial (la del usuario o YOUTUBE_API_KEY del servidor); si falla (cuota, clave…) se lee la web como siempre
+                    k = yt_clave or os.environ.get("YOUTUBE_API_KEY", "")
+                    if k:
+                        try: return _yt_candidatos_api(qs, k, prog=prog)
+                        except Exception as x: _p(prog, "⚠ API de YouTube (%s): leo su web" % str(x)[:60])
+                    return _yt_candidatos(qs, prog=prog)
+                activas = [(nombre, fn, et) for nombre, fn, et in (("youtube", yt, "YouTube"), ("instagram", _ig_candidatos, "Instagram"), ("tiktok", _tt_candidatos, "TikTok")) if nombre in plat]
                 fase(fase="Buscando en %s a la vez…" % ", ".join(et for _, _, et in activas), plat={et: "empezando…" for _, _, et in activas})
                 def buscar(par):
                     nombre, fn, et = par

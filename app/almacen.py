@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS descartadas(espacio INTEGER, did INTEGER, PRIMARY KEY
 CREATE TABLE IF NOT EXISTS vistas(espacio INTEGER, clave TEXT, PRIMARY KEY(espacio, clave));
 CREATE TABLE IF NOT EXISTS estrellas(usuario TEXT, descubrir_id INTEGER, PRIMARY KEY(usuario, descubrir_id));
 CREATE TABLE IF NOT EXISTS cookidoo_cuentas(usuario TEXT PRIMARY KEY, email TEXT NOT NULL, clave TEXT NOT NULL, pais TEXT DEFAULT 'es', idioma TEXT DEFAULT 'es');
+CREATE TABLE IF NOT EXISTS youtube_claves(usuario TEXT PRIMARY KEY, clave TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, usuario TEXT, nombre TEXT, creado TEXT, ultimo TEXT);
 """
 
@@ -252,6 +253,46 @@ def editar(rid, datos, email):
             if k in datos: c.execute(f"UPDATE recetas SET {k}=? WHERE id=?", (json.dumps([str(x)[:500] for x in datos[k]][:80], ensure_ascii=False), rid))
         return obtener(rid, email)
 
+def duplicados(email):
+    """Grupos de recetas repetidas del espacio: mismo enlace, o mismo autor y mismo plato (los mismos criterios que impiden crear nuevas). Solo lectura."""
+    esp = espacio(email); c = con()
+    filas = [dict(r) for r in c.execute("SELECT id, titulo, autor, plataforma, url, creada, imagen, estado FROM recetas WHERE espacio=? ORDER BY id", (esp,))]
+    padre = {f["id"]: f["id"] for f in filas}
+    def raiz(i):
+        while padre[i] != i: padre[i] = padre[padre[i]]; i = padre[i]
+        return i
+    for clave in (lambda f: ("u", normalizar_url(f["url"])) if f["url"] else None, lambda f: ("a", _autor(f["autor"]), _fichas(f["titulo"])) if _autor(f["autor"]) and _fichas(f["titulo"]) else None):
+        vistos = {}
+        for f in filas:
+            k = clave(f)
+            if k is None: continue
+            if k in vistos: padre[raiz(f["id"])] = raiz(vistos[k])
+            else: vistos[k] = f["id"]
+    grupos = {}
+    for f in filas: grupos.setdefault(raiz(f["id"]), []).append(f)
+    nombres = {r["id"]: r["nombre"] for r in c.execute("SELECT id, nombre FROM recetarios WHERE espacio=?", (esp,))}
+    out = []
+    for g in grupos.values():
+        if len(g) < 2: continue
+        for f in g:
+            f["recetarios"] = [nombres.get(x["recetario_id"], "") for x in c.execute("SELECT recetario_id FROM recetario_receta WHERE receta_id=?", (f["id"],))]
+        out.append(g)
+    return sorted(out, key=lambda g: -g[-1]["id"])
+
+def fusionar_duplicada(conservar, eliminar, email):
+    """Fusiona UNA receta repetida en la que se conserva: pasa los recetarios de la eliminada a la conservada, completa los datos que a esta le falten y borra la eliminada. De una en una."""
+    with CERROJO:
+        a, b = obtener(int(conservar), email), obtener(int(eliminar), email)
+        if not a or not b or a["id"] == b["id"]: raise ValueError("recetas no válidas")
+        c = con()
+        for rid_ in b["recetarios"]: asociar(a["id"], rid_, email)
+        for k in ("autor", "tiempo", "raciones", "notas", "tipo", "plato", "categoria"):
+            if not a.get(k) and b.get(k): c.execute("UPDATE recetas SET %s=? WHERE id=?" % k, (b[k], a["id"]))
+        if not a.get("nutricion") and b.get("nutricion"): c.execute("UPDATE recetas SET nutricion=? WHERE id=?", (json.dumps(b["nutricion"], ensure_ascii=False), a["id"]))
+        if not str(a.get("imagen") or "").startswith("/img/") and str(b.get("imagen") or "").startswith("/img/"):
+            d, _ = leer_imagen(b["id"])
+            if d: guardar_imagen(a["id"], d)
+        c.execute("DELETE FROM recetario_receta WHERE receta_id=?", (b["id"],)); c.execute("DELETE FROM recetas WHERE id=?", (b["id"],))
 def borrar(rid, email):
     with CERROJO:
         if not obtener(rid, email): return
@@ -353,6 +394,10 @@ def receta_publica(token):
     if not token or len(token) < 16: return None
     r = con().execute("SELECT * FROM recetas WHERE compartir=?", (token,)).fetchone()
     return _fila(r) if r else None
+def youtube_clave(email):
+    r = con().execute("SELECT clave FROM youtube_claves WHERE usuario=?", (email,)).fetchone(); return r["clave"] if r else ""
+def youtube_clave_guardar(email, cifrada): con().execute("INSERT OR REPLACE INTO youtube_claves VALUES(?,?)", (email, cifrada))
+def youtube_clave_borrar(email): con().execute("DELETE FROM youtube_claves WHERE usuario=?", (email,))
 def cuenta_cookidoo(email):
     r = con().execute("SELECT email, clave, pais, idioma, COALESCE(foto_auto,1) AS foto_auto FROM cookidoo_cuentas WHERE usuario=?", (email,)).fetchone(); return dict(r) if r else None
 def cuenta_cookidoo_guardar(email, ce, clave_cifrada, pais="es", idioma="es"):
@@ -576,6 +621,23 @@ def renombrar_recetario(rid, nombre, email):
             raise ValueError("ya existe un recetario con ese nombre aquí")
         con().execute("UPDATE recetarios SET nombre=? WHERE id=?", (nombre, r["id"]))
 
+def mover_recetario(rid, padre, email):
+    """Mueve un recetario compartido (con todos sus subrecetarios) a otro padre, o al primer nivel (padre vacío). Máximo 3 niveles; no puede meterse dentro de sí mismo ni de sus subrecetarios."""
+    with CERROJO:
+        r = _generico(rid, email); c = con(); esp = espacio(email); padre = int(padre) if padre else None
+        def hijos(i): return [x["id"] for x in c.execute("SELECT id FROM recetarios WHERE padre=? AND espacio=? AND propietario IS NULL", (i, esp))]
+        def sub(i): return [i] + [y for h in hijos(i) for y in sub(h)]
+        def altura(i): return 1 + max([altura(h) for h in hijos(i)] or [0])
+        def profundidad(i):
+            n, q = 0, i
+            while q and n < 8: n += 1; q = (c.execute("SELECT padre FROM recetarios WHERE id=?", (q,)).fetchone() or {"padre": None})["padre"]
+            return n
+        if padre:
+            if not c.execute("SELECT 1 FROM recetarios WHERE id=? AND espacio=? AND propietario IS NULL", (padre, esp)).fetchone(): raise ValueError("el recetario de destino no existe")
+            if padre in sub(r["id"]): raise ValueError("no se puede mover dentro de sí mismo ni de sus subrecetarios")
+        if profundidad(padre) + altura(r["id"]) > 3: raise ValueError("como máximo 3 niveles de recetarios: este con sus subrecetarios no cabe ahí")
+        if c.execute("SELECT 1 FROM recetarios WHERE espacio=? AND propietario IS NULL AND padre IS ? AND lower(nombre)=lower(?) AND id<>?", (esp, padre, r["nombre"], r["id"])).fetchone(): raise ValueError("ya existe un recetario con ese nombre en el destino")
+        c.execute("UPDATE recetarios SET padre=? WHERE id=?", (padre, r["id"]))
 def borrar_recetario(rid, email):
     """Elimina el recetario (debe estar sin subrecetarios). Sus recetas NO se borran: las que se queden sin recetario vuelven a «Pendiente de clasificar». Devuelve cuántas recetas había."""
     with CERROJO:

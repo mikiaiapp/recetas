@@ -27,6 +27,7 @@ def _libro_hilo(job, email, titulo, ids):
 
 def leer(n): return open(os.path.join(AQUI, n), "rb").read()
 MANIFIESTO = {"name": "Recetas", "short_name": "Recetas", "description": "Recetario personal con las recetas que guardas de redes sociales y de la web", "lang": "es", "start_url": "/", "scope": "/",
+              "share_target": {"action": "/", "method": "GET", "params": {"title": "t", "text": "guardar", "url": "u"}},
               "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
               "icons": [{"src": "/icon-192.png?v=2", "sizes": "192x192", "type": "image/png"}, {"src": "/icon.png?v=2", "sizes": "512x512", "type": "image/png"}, {"src": "/icon.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
 
@@ -144,6 +145,8 @@ class H(BaseHTTPRequestHandler):
                     if j.get("estado") != "listo": return self._err("el libro aún no está listo", 409)
                     return self._resp(200, open(j["archivo"], "rb").read(), "application/pdf", {"Content-Disposition": 'inline; filename="libro.pdf"'})
                 return self._json({"ok": True, "estado": j["estado"], "error": j.get("error", ""), "n": j.get("n", 0)})
+            if ruta == "/api/duplicados": return self._json({"ok": True, "grupos": A.duplicados(e)})
+            if ruta == "/api/youtube": return self._json({"ok": True, "usuario": bool(A.youtube_clave(e)), "servidor": bool(os.environ.get("YOUTUBE_API_KEY"))})
             if ruta == "/api/cookidoo":
                 cu = A.cuenta_cookidoo(e)
                 return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu), "foto": bool(cu["foto_auto"])} if cu else None),
@@ -163,6 +166,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if ruta.startswith("/api/recetarios/"): n = A.borrar_recetario(int(ruta.rsplit("/", 1)[1]), e); return self._json({"ok": True, "recetas": n})
             if ruta.startswith("/api/fuentes/"): A.fuente_baja(e, int(ruta.rsplit("/", 1)[1])); return self._json({"ok": True})
+            if ruta == "/api/youtube": A.youtube_clave_borrar(e); return self._json({"ok": True})
             if ruta == "/api/cookidoo": A.cuenta_cookidoo_borrar(e); return self._json({"ok": True})
             if ruta.startswith("/api/receta/") and ruta.endswith("/compartir"): A.dejar_compartir(int(ruta.split("/")[3]), e); return self._json({"ok": True})
             if ruta.startswith("/api/atajo/"): A.token_borrar(e, ruta.rsplit("/", 1)[1]); return self._json({"ok": True})
@@ -218,6 +222,18 @@ class H(BaseHTTPRequestHandler):
             if ruta == "/api/receta": r, nueva = A.crear(self._cuerpo(), e); return self._json({"ok": True, "receta": r, "nueva": nueva})
             if ruta.startswith("/api/receta/") and ruta.endswith("/recetarios"):
                 rid = int(ruta.split("/")[3]); A.fijar_recetarios(rid, self._cuerpo().get("recetarios", []), e); return self._json({"ok": True, "receta": A.obtener(rid, e)})
+            if ruta == "/api/importar-foto":
+                import base64
+                b = self._cuerpo(maximo=16_000_000); imgs = []
+                for x in (b.get("imagenes") or [])[:4]:
+                    try: d = base64.b64decode(str(x).split(",", 1)[-1], validate=False)
+                    except Exception: continue
+                    if 1000 < len(d) <= 4_500_000: imgs.append(d)
+                r, msg = I.importar_fotos(imgs, e); return self._json({"ok": True, "id": r["id"], "titulo": r["titulo"], "estado": r["estado"], "mensaje": msg})
+            if ruta == "/api/duplicados/fusionar":
+                b = self._cuerpo(maximo=2000); A.fusionar_duplicada(b.get("conservar"), b.get("eliminar"), e); return self._json({"ok": True})
+            if ruta.startswith("/api/recetarios/") and ruta.endswith("/mover"):
+                A.mover_recetario(int(ruta.split("/")[3]), self._cuerpo(maximo=2000).get("padre"), e); return self._json({"ok": True})
             if ruta == "/api/libro":
                 if not LIB: return self._err("el PDF no está disponible en el servidor", 503)
                 b = self._cuerpo(maximo=400_000); ids = [int(i) for i in (b.get("ids") or [])][:300]
@@ -257,6 +273,12 @@ class H(BaseHTTPRequestHandler):
                         try: os.remove(ruta_foto)
                         except OSError: pass
                 A.con().execute("UPDATE recetas SET cookidoo=? WHERE id=?", (time.strftime("%Y-%m-%d %H:%M"), rid)); return self._json({"ok": True, "mensaje": "Enviada a Cookidoo: búscala en «Mis recetas» (recetas creadas).", "detalle": txt})
+            if ruta == "/api/youtube":
+                b = self._cuerpo(maximo=100_000); k = I.clave_youtube_de(b.get("clave") or b.get("texto"))
+                if not k: raise ValueError("No he encontrado ninguna clave de la API de YouTube (empieza por «AIza…») en lo que has pegado o subido")
+                mal = I.probar_clave_youtube(k)
+                if mal: return self._err("YouTube no acepta esa clave: " + mal, 400)
+                A.youtube_clave_guardar(e, CK.cifrar(k)); return self._json({"ok": True})
             if ruta == "/api/cookidoo":
                 b = self._cuerpo(); cu = A.cuenta_cookidoo(e); ce = str(b.get("email") or "").strip(); cl = str(b.get("clave") or "")
                 if not ce: raise ValueError("indica el correo o teléfono de tu cuenta de Cookidoo")
@@ -289,7 +311,7 @@ class H(BaseHTTPRequestHandler):
                 m, rid = A.estrella(int(ruta.split("/")[3]), e); return self._json({"ok": True, "estrella": m, "receta_id": rid})
             if ruta == "/api/fuentes":
                 url = (self._cuerpo().get("url") or "").strip(); feed, nombre = I.resolver_fuente(url); A.fuente_alta(e, url, feed, nombre); return self._json({"ok": True, "nombre": nombre})
-            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e, str((b := self._cuerpo()).get("palabras") or "")[:200], b.get("plataformas") if isinstance(b.get("plataformas"), list) else None, b.get("tipos") if isinstance(b.get("tipos"), list) else None)})
+            if ruta == "/api/descubrir/actualizar": return self._json({"ok": True, **I.actualizar(e, str((b := self._cuerpo()).get("palabras") or "")[:200], b.get("plataformas") if isinstance(b.get("plataformas"), list) else None, b.get("tipos") if isinstance(b.get("tipos"), list) else None, CK.descifrar(A.youtube_clave(e)) if A.youtube_clave(e) else "")})
             if ruta == "/api/atajo": return self._json({"ok": True, "token": A.token_nuevo(e, self._cuerpo().get("nombre")), "url": U.URL})
             if ruta == "/api/invitar":
                 c = (self._cuerpo().get("email") or "").strip().lower()

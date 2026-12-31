@@ -165,6 +165,14 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 
 
 - **Cabecera centrada y tarjetas superiores con volumen e icono (por clasificar · recetarios · recetas).**
+- **Foto o captura**: en Guardar, «Foto o captura» (libro, tele, historia…) envía hasta 4 imágenes a Gemini con visión, que lee la receta sin inventar; se guarda con la foto original y se traduce si hace falta.
+- **Raciones escalables**: en la ficha, − / + multiplica o divide las cantidades de los ingredientes (fracciones, rangos y cantidades entre paréntesis respetados; no toca temperaturas ni tiempos).
+- **Mover recetarios**: «Mover» en un recetario lo cambia de padre con sus subrecetarios (máx. 3 niveles; no dentro de sí mismo).
+- **Recetas repetidas**: Ajustes → «Revisar duplicados» (mismo enlace, o mismo autor y plato); se fusionan de una en una con confirmación: los recetarios pasan a la que conservas y la otra se elimina.
+- **YouTube con API oficial (opcional)**: en Ajustes cada usuario pega su clave de la API de YouTube Data v3 o sube un fichero que la contenga (se guarda cifrada); también vale `YOUTUBE_API_KEY` en el stack. Si la API falla (cuota…) se lee su web como antes.
+- **Compartir desde Android**: la app instalada aparece como destino de «Compartir» (PWA share target).
+- **Instagram y TikTok**: las búsquedas se guardan en caché 6 horas para no saturar al buscador.
+- **Visor con miniatura y ▶** en los vídeos de Facebook (se carga al pulsar).
 - **Compartir una receta**: el botón «Compartir» de la ficha ofrece un **PDF** (foto, ingredientes, valores nutricionales, paso a paso y botón al vídeo original; diseño de libro de recetas) o un **enlace público** único (código largo, solo lectura, con foto, ingredientes, pasos y enlace al vídeo original; se imprime o se guarda como PDF desde el navegador). Sin sesión solo se ve esa receta. Todas las páginas de los PDF (receta y libro) llevan al pie la firma del autor de la app con sus enlaces.
 - **Libro de recetas**: en el Recetario, «Crear libro» permite elegir recetas (o «Todas» las del filtro actual) y genera un PDF con portada, índice con enlaces y números de página, separadores por sección (entrantes, primeros, segundos, postres) y una página por receta. Se hace en el servidor con ReportLab.
 - **Descubrir es individual**: propuestas, descartadas, vistas y fuentes son de cada usuario y no se comparten nunca; solo lo que se mueve a un recetario pasa a ser del espacio. Los invitados no pueden invitar a otros usuarios (solo quien creó el espacio).
