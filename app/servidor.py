@@ -146,7 +146,9 @@ class H(BaseHTTPRequestHandler):
                     return self._resp(200, open(j["archivo"], "rb").read(), "application/pdf", {"Content-Disposition": 'inline; filename="libro.pdf"'})
                 return self._json({"ok": True, "estado": j["estado"], "error": j.get("error", ""), "n": j.get("n", 0)})
             if ruta == "/api/duplicados": return self._json({"ok": True, "grupos": A.duplicados(e)})
-            if ruta == "/api/youtube": return self._json({"ok": True, "usuario": bool(A.youtube_clave(e)), "servidor": bool(os.environ.get("YOUTUBE_API_KEY"))})
+            if ruta == "/api/youtube":
+                k = CK.descifrar(A.youtube_clave(e)) if A.youtube_clave(e) else ""
+                return self._json({"ok": True, "usuario": bool(k), "fin": ("AIza…" + k[-4:]) if k else "", "servidor": bool(os.environ.get("YOUTUBE_API_KEY"))})
             if ruta == "/api/cookidoo":
                 cu = A.cuenta_cookidoo(e)
                 return self._json({"ok": True, "disponible": CK.disponible(), "cuenta": ({"email": cu["email"], "pais": CK._pais(cu), "idioma": CK._idioma(cu), "foto": bool(cu["foto_auto"])} if cu else None),
