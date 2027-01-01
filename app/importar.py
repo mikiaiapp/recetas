@@ -156,7 +156,7 @@ def completar_autor(rid):
     if not r or r["autor"] or not r["url"] or r["n"] >= 2: return
     c.execute("UPDATE recetas SET autor_intento=COALESCE(autor_intento,0)+1 WHERE id=?", (rid,))
     a = autor_de(r["url"], descargar(r["url"]) if "tiktok.com/@" not in r["url"] and "youtu" not in r["url"] else "")
-    if a: c.execute("UPDATE recetas SET autor=? WHERE id=? AND (autor='' OR autor IS NULL)", (a[:80], rid))
+    if a: c.execute("UPDATE recetas SET autor=? WHERE id=? AND (autor='' OR autor IS NULL)", (a.lstrip("@")[:80], rid))
 
 def embed_de(u):
     """Dirección del reproductor incrustable de un enlace (Instagram, YouTube, TikTok, Vimeo, Facebook), o "" si no se puede deducir directamente."""
@@ -476,6 +476,7 @@ def _importar(url, texto, email):
         nuevo.update({k: datos.get(k) for k in ("titulo", "autor", "raciones", "tiempo", "ingredientes", "pasos", "tipo", "plato", "sin_horno", "imagen", "nutricion") if datos.get(k)})
     nuevo["titulo"] = nuevo.get("titulo") or og.get("titulo") or (base.split("\n")[0][:80] if base and not base.lower().startswith("http") else "") or ("Receta de %s (%s)" % (A.plataforma(url) or "internet", (re.findall(r"[\w-]{6,}", urllib.parse.urlsplit(url).path) or ["sin título"])[-1][:14]) if url else "Receta")
     if url and not nuevo.get("autor"): nuevo["autor"] = autor_de(url, pagina)
+    if nuevo.get("autor"): nuevo["autor"] = str(nuevo["autor"]).lstrip("@")
     sitio = bool(re.fullmatch(r"[\w-]+(?:\.[\w-]+)+", str(nuevo.get("autor") or "")))        # el «autor» es solo el dominio (no se pudo leer la publicación): no sirve para detectar duplicados
     if url and nuevo.get("autor") and not sitio and not nuevo["titulo"].startswith("Receta de "):
         dup = A.receta_misma_fuente(A.espacio(email), nuevo["autor"], nuevo["titulo"])
