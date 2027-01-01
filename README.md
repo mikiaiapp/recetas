@@ -190,6 +190,8 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 > **Versión del atajo:** el atajo envía su versión (`v`) al guardar. Si cambia el prompt del atajo hay que subir `ATAJO_VERSION` (`almacen.py`) y el valor de `v` del prompt; la app avisa al entrar a quien tenga una clave cuyo atajo no use la versión actual.
 
 ## Enviar una receta a Cookidoo (opcional, experimental)
+Con la cuenta conectada, Ajustes muestra un recuadro verde «Conectada a Cookidoo» (cuenta, país e idioma y cuántos recetarios Thermomix hay) y el formulario queda plegado en «Cambiar cuenta o contraseña».
+
 En **Ajustes → Cookidoo · Thermomix** cada usuario guarda su cuenta de Cookidoo (la contraseña se cifra en la base con una clave derivada de `JWT_SECRET` y nunca se devuelve al navegador; se prueba la conexión al guardar) y marca **qué recetarios son de Thermomix**. En las recetas de esos recetarios aparece **Enviar a Cookidoo**, que crea una **receta propia nueva** en tu cuenta (nunca modifica ni borra nada) para cocinarla en la TM6/TM7 con Guided Cooking. Usa el servidor MCP no oficial [`cookidoo-mcp`](https://github.com/vitaliemiron/cookidoo-mcp), instalado en la imagen y lanzado como subproceso; primero valida (`dry_run`) y después sube. No necesita variables de entorno.
 Es una integración no oficial: puede dejar de funcionar si Cookidoo cambia, y por ahora la receta llega como texto, sin ajustes de máquina (temperatura, velocidad y tiempo).
 
