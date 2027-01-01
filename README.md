@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/logo.png" width="140" alt="Logo de Recetas: un plato con cubiertos y un marcador naranja con una flecha de guardar">
+  <img src="docs/logo.png" width="128" alt="Logo de Recetas: un plato con cubiertos y un marcador con una flecha de guardar">
 </p>
 
-<h1 align="center">🍳 Recetas</h1>
+<h1 align="center">RECETAS</h1>
 
 <p align="center">
   <b>Ese reel de cocina que viste ayer… ¿dónde estaba?</b><br>
@@ -10,18 +10,18 @@
 </p>
 
 <p align="center">
-  <img alt="Autoalojada" src="https://img.shields.io/badge/autoalojada-Docker-2563eb?logo=docker&logoColor=white">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-12345a?logo=python&logoColor=white">
-  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-sin_servidor_de_BD-0b1a2b?logo=sqlite&logoColor=white">
-  <img alt="Instalable en iPhone y Android" src="https://img.shields.io/badge/PWA-iPhone_·_Android-ff6b2c">
-  <img alt="2FA" src="https://img.shields.io/badge/seguridad-2FA_+_Face_ID-15803d">
+  <img alt="Autoalojada" src="https://img.shields.io/badge/autoalojada-Docker-3f7a1c?logo=docker&logoColor=white&labelColor=1a1a1a">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3f7a1c?logo=python&logoColor=white&labelColor=1a1a1a">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-sin_servidor_de_BD-3f7a1c?logo=sqlite&logoColor=white&labelColor=1a1a1a">
+  <img alt="PWA" src="https://img.shields.io/badge/PWA-iPhone_·_Android_·_PC-8dc63f?labelColor=1a1a1a">
+  <img alt="2FA" src="https://img.shields.io/badge/seguridad-2FA_+_Face_ID-8dc63f?labelColor=1a1a1a">
 </p>
 
 ---
 
-## ✨ Qué hace
+## Qué hace
 
-### 📲 Guardar sin esfuerzo
+### Guardar sin esfuerzo
 | | |
 |---|---|
 | **Compartir → Guardar receta** | Desde Instagram, TikTok, YouTube, Facebook o cualquier web: un **atajo de iPhone** (lo genera la propia app) manda el enlace a tu servidor. El atajo te **pregunta en qué recetario(s)** la quieres y, si tienen subrecetarios, **también en cuál**. |
@@ -32,7 +32,7 @@
 | **Nunca se borra nada en lote** | Una receta solo se borra de **una en una**, con confirmación. Eliminar un recetario, descartar propuestas o detectar duplicados jamás borran recetas. |
 | **No duplica** | Reconoce una receta por su enlace y también por su **origen**: misma cuenta o canal + mismo plato = misma receta («Ya la tenías»). Una variante («Tiramisú de fresa») sí es otra. |
 
-### 🗂️ Organizar
+### Organizar
 | | |
 |---|---|
 | **Recetarios dentro de recetarios** | Cada uno crea los que quiera (hasta 3 niveles: «Cenas» › «Rápidas»…), los **renombra y elimina** (las recetas nunca se borran) y una receta puede estar en **varios** a la vez. |
@@ -43,7 +43,7 @@
 | **Valores nutricionales** | Al guardar una receta se completan solos, en segundo plano, los valores **por ración** (energía, grasas y saturadas, carbohidratos y azúcares, fibra, proteínas y sal): si la receta ya los trae (datos estructurados de la web o texto de la app de origen) se guardan tal cual y se indica; si no, los **estima Gemini** a partir de los ingredientes (siempre marcados como estimación orientativa). También se completan las recetas antiguas, poco a poco. La ficha permite recalcularlos con IA. |
 | **Ficha completa** | Foto (guardada en tu servidor: los enlaces de las redes caducan), ingredientes, pasos, notas, el **vídeo original incrustado al final** (Instagram, TikTok, YouTube, Vimeo, Facebook) y botón «Abrir en…» si una plataforma no deja incrustarlo. |
 
-### 🔥 Descubrir, sin configurar nada
+### Descubrir, sin configurar nada
 Pulsa **Buscar recetas populares** y la app busca por sí misma en **YouTube, Instagram y TikTok** las publicaciones de recetas con más visualizaciones (en Instagram, más «me gusta»):
 - **Hasta 30 propuestas** por búsqueda, repartidas entre las plataformas, con su popularidad («👁 1,5 M», «❤️ 1,1 mil»).
 - Condiciónala con **palabras** («navidad, tarta, -pescado»; con «-» se excluyen) y con el desplegable de **tipo de plato** (selección múltiple). Sin nada, usa la **época del año**.
@@ -51,12 +51,12 @@ Pulsa **Buscar recetas populares** y la app busca por sí misma en **YouTube, In
 - **La lista solo cambia cuando pulsas Buscar**, y nunca repite una fuente ya vista o guardada.
 - Opcional: añade tus propios **canales de YouTube o blogs (RSS)** en *Ajustes*; se leen en cada búsqueda.
 
-### 👨‍👩‍👧 Para toda la familia, con seguridad
+### Para toda la familia, con seguridad
 - **Espacios:** quien se registra por su cuenta empieza con un espacio vacío; quien entra por **invitación** se une al espacio de quien le invita (ve sus recetas y recetarios) y tiene su propia bandeja. Cualquiera puede invitar desde *Ajustes*.
 - **Seguridad:** verificación por correo, **doble factor obligatorio**, claves de acceso (**Face ID / huella**), recuperación de contraseña, sesiones revocables y claves del atajo revocables que solo sirven para guardar recetas.
 - **Instalable** como app en iPhone y Android, con zoom, deslizar para actualizar y modo oscuro.
 
-## 🧭 Cómo funciona
+## Cómo funciona
 
 ```mermaid
 flowchart LR
@@ -70,7 +70,7 @@ flowchart LR
     F -->|desliza ←| H[🗑️ Eliminar]
 ```
 
-## 🚀 Pruébala en 2 minutos
+## Pruébala en 2 minutos
 
 Necesitas Docker. Crea una carpeta con el `docker-compose.yml` de este repositorio y un fichero `.env` con tres líneas:
 
@@ -90,11 +90,11 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 > 💡 Para usar **Face ID / huella** y el atajo del iPhone fuera de casa, publícala detrás de HTTPS (por ejemplo con un proxy inverso) y pon esa dirección en `APP_URL`. En *Ajustes* hay un indicador de si la IA está activa y un botón **🧪 Probar IA** que hace una llamada real y explica cualquier error.
 
-## 💻 Marcador de Chrome
+## Marcador de Chrome
 
 En **Ajustes → Guardar desde el PC** arrastra «Guardar en Recetas» a la barra de marcadores (o cópialo y pégalo como dirección de un marcador nuevo). Al pulsarlo en una página, se abre la app en otra pestaña y guarda el enlace (y el texto seleccionado, si lo hay) en la bandeja; hay que haber iniciado sesión antes en ese navegador. Usa el mismo destino que *Compartir* de Android (`/?u=enlace&guardar=texto`).
 
-## 📲 El atajo del iPhone
+## El atajo del iPhone
 
 1. En **Ajustes → Atajo del iPhone** pulsa **Copiar prompt del atajo**: crea solo tu clave (personal y revocable; solo sirve para guardar recetas y listar tus recetarios) y la incluye, con tu dirección, en el prompt. Las claves que nunca se usaron se sustituyen.
 2. En la app **Atajos** crea un atajo nuevo con el generador de IA, o dile a Siri «crear un atajo», y pega el prompt.
@@ -130,7 +130,7 @@ No pidas más confirmaciones y no añadas más acciones.
 
 </details>
 
-## ⚙️ Configuración
+## Configuración
 
 | Variable | Obligatoria | Qué es |
 |---|---|---|
@@ -147,11 +147,11 @@ No pidas más confirmaciones y no añadas más acciones.
 
 **Datos y copias:** todo (base SQLite, usuarios y fotos) vive en la carpeta indicada en `RECETAS_DATOS`. Haz copia de esa carpeta y lo tienes todo. *Ajustes* muestra de dónde está leyendo la app (carpeta o volumen de Docker), el tamaño de la base y el número de fotos.
 
-## 🎨 Diseño
+## Diseño
 
 Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiquetas en verde lima, tarjetas rectas con la foto grande y fichas en **bloques plegables** (ingredientes en cuadrícula, preparación, valores nutricionales). Todos los botones tienen relieve y las acciones llevan el icono en un círculo, en verde, lima o crema según su importancia (PDF y redes sociales, con su logotipo). Iconos de línea en lugar de emojis (los emojis de los textos de las publicaciones no se muestran) y modo oscuro automático.
 
-## 🛠️ Para curiosos
+## Para curiosos
 
 - **Python 3.12** con la biblioteca estándar (más `webauthn` para las claves de acceso), **SQLite** y una sola página HTML sin dependencias ni *build*.
 - **Importar:** datos estructurados `Recipe` (JSON-LD) → texto compartido y descripción de la publicación → IA (Gemini), que solo usa lo que hay en el texto. Se rechazan los enlaces a direcciones internas. Foto, visor, autor, etiquetas y traducción se resuelven en segundo plano para que el atajo responda rápido.
