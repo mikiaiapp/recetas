@@ -58,17 +58,17 @@ Pulsa **Buscar recetas populares** y la app busca por sí misma en **YouTube, In
 
 ## Cómo funciona
 
-```mermaid
-flowchart LR
-    A[📱 Ves una receta en Instagram, TikTok, YouTube o una web] --> B[Compartir → Guardar receta]
-    B --> C{La app lee el pie del vídeo<br/>o los datos de la página}
-    C -->|ingredientes y pasos claros| D[🍽️ Ficha completa<br/>traducida y en medidas españolas]
-    C -->|no hay receta clara| E[📝 Borrador con su enlace]
-    D --> F[📥 Pendiente de clasificar]
-    E --> F
-    F -->|desliza →| G[📚 Tu recetario: Cenas › Rápidas, Postres, Navidad…]
-    F -->|desliza ←| H[🗑️ Eliminar]
-```
+El recorrido de una receta, de la red social a tu recetario:
+
+| Paso | Qué ocurre |
+|---|---|
+| **1. Ves una receta** | En Instagram, TikTok, YouTube o una web. |
+| **2. Compartir → Guardar receta** | Desde el iPhone (atajo), Android (Compartir) o el PC (marcador de Chrome). |
+| **3. La app la lee** | Toma el pie del vídeo o los datos de la página y, con IA, saca ingredientes y pasos. |
+| **4a. Receta clara** | Ficha completa, traducida al castellano y en medidas españolas. |
+| **4b. Sin receta clara** | Queda como borrador con su enlace. |
+| **5. Pendiente de clasificar** | Bandeja donde entra todo lo guardado. |
+| **6. La ordenas** | Deslizas **→** para llevarla a tu recetario (Cenas › Rápidas, Postres, Navidad…) o **←** para eliminarla. |
 
 ## Pruébala en 2 minutos
 
