@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Guardar en Recetas",
+  "version": "1.0",
+  "description": "Guarda en tu app Recetas la página que estás viendo (o el texto seleccionado).",
+  "action": {"default_title": "Guardar en Recetas", "default_icon": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"}},
+  "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
+  "background": {"service_worker": "background.js"},
+  "permissions": ["activeTab", "scripting"]
+}

@@ -86,6 +86,14 @@ class H(BaseHTTPRequestHandler):
         self._renovar = None; ruta = self.path.split("?")[0]; q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
         if ruta == "/healthz": return self._resp(200, '{"ok":true}')
         if ruta in ("/icon.png", "/icon-192.png", "/favicon.png", "/apple-touch-icon.png"): return self._resp(200, leer(ruta[1:]), "image/png", {"Cache-Control": "public, max-age=86400"})
+        if ruta == "/recetas-chrome.zip":       # extensión de Chrome «Guardar en Recetas» (se carga descomprimida); lleva la dirección de esta app
+            import io, zipfile
+            b = io.BytesIO(); base = (U.URL or ("https://" + (self.headers.get("Host") or "localhost"))).rstrip("/")
+            with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+                for n in ("manifest.json", "background.js", "icon16.png", "icon32.png", "icon48.png", "icon128.png"):
+                    d = leer(os.path.join("extension", n))
+                    z.writestr("recetas-chrome/" + n, d.replace(b"__RECETAS_URL__", base.encode()) if n == "background.js" else d)
+            return self._resp(200, b.getvalue(), "application/zip", {"Content-Disposition": 'attachment; filename="recetas-chrome.zip"'})
         if ruta == "/cookidoo.png": return self._resp(200, leer("cookidoo.png"), "image/png", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/favicon.ico": return self._resp(200, leer("favicon.ico"), "image/x-icon", {"Cache-Control": "public, max-age=86400"})
         if ruta == "/manifest.webmanifest": return self._resp(200, json.dumps(MANIFIESTO), "application/manifest+json")

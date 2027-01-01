@@ -25,7 +25,7 @@
 | | |
 |---|---|
 | **Compartir → Guardar receta** | Desde Instagram, TikTok, YouTube, Facebook o cualquier web: un **atajo de iPhone** (lo genera la propia app) manda el enlace a tu servidor. El atajo te **pregunta en qué recetario(s)** la quieres y, si tienen subrecetarios, **también en cuál**. |
-| **Guardar desde el PC (Chrome)** | Un **marcador** «Guardar en Recetas» (en *Ajustes*, se arrastra a la barra de marcadores): abre la app con la página actual, o con el texto seleccionado, y la guarda con tu sesión; sin claves. |
+| **Guardar desde el PC (Chrome)** | Una **extensión de Chrome** «Guardar en Recetas» (se descarga en *Ajustes*) con el logo de la app: un clic guarda la página actual, o el texto seleccionado, con tu sesión; sin claves. También hay un marcador equivalente. |
 | **Pegar un enlace o escribirla a mano** | Desde la pestaña *Guardar*. También se puede cargar en bloque desde otra app (`POST /api/migrar`). |
 | **IA que no se inventa nada** | Con una clave gratuita de Gemini convierte el pie del vídeo o la página en ingredientes y pasos. Si no hay receta clara, la guarda como **borrador** con su enlace. |
 | **Siempre en castellano y en medidas españolas** | Si llega en otro idioma o con tazas, onzas, libras o °F, la IA la **traduce** y pasa las medidas a g, ml y °C sin cambiar cantidades ni el número de pasos. La receta lo dice (**«🌍 adaptada»**) y tiene un botón **Ver original**. |
@@ -90,9 +90,9 @@ Abre **http://localhost:8093**, pulsa *Crear cuenta* y configura tu doble factor
 
 > 💡 Para usar **Face ID / huella** y el atajo del iPhone fuera de casa, publícala detrás de HTTPS (por ejemplo con un proxy inverso) y pon esa dirección en `APP_URL`. En *Ajustes* hay un indicador de si la IA está activa y un botón **🧪 Probar IA** que hace una llamada real y explica cualquier error.
 
-## Marcador de Chrome
+## Guardar desde el PC (Chrome)
 
-En **Ajustes → Guardar desde el PC** arrastra «Guardar en Recetas» a la barra de marcadores (o cópialo y pégalo como dirección de un marcador nuevo). Al pulsarlo en una página, se abre la app en otra pestaña y guarda el enlace (y el texto seleccionado, si lo hay) en la bandeja; hay que haber iniciado sesión antes en ese navegador. Usa el mismo destino que *Compartir* de Android (`/?u=enlace&guardar=texto`).
+En **Ajustes → Guardar desde el PC** descarga la extensión «Guardar en Recetas» (`/recetas-chrome.zip`, ya lleva la dirección de tu servidor), descomprímela, abre `chrome://extensions`, activa el *Modo de desarrollador* y elige *Cargar descomprimida*. Fija su icono (el logo de la app con flechas de sincronización) y, al pulsarlo en una página, se abre la app en otra pestaña y guarda el enlace y el texto seleccionado, si lo hay. Hay que haber iniciado sesión antes en ese navegador. El código está en `app/extension/`. Sin instalar nada sirve también un marcador (Chrome no permite ponerle icono). Usa el mismo destino que *Compartir* de Android (`/?u=enlace&guardar=texto`).
 
 ## El atajo del iPhone
 
