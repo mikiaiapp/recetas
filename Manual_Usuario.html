@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual de Usuario - Recetas</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Outfit:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #1e293b;
+            --gold: #c9a96e;
+            --gold-dark: #a68b5a;
+            --paper: #ffffff;
+            --paper-dark: #f8fafc;
+            --border: #e2e8f0;
+            --slate: #64748b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            line-height: 1.6;
+            color: var(--ink);
+            background-color: var(--paper-dark);
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 3rem auto;
+            background: white;
+            padding: 4rem;
+            border-radius: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            border-bottom: 2px solid var(--paper-dark);
+            padding-bottom: 2rem;
+        }
+
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 3rem;
+            color: var(--ink);
+            margin: 0;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            color: var(--gold-dark);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            font-size: 0.9rem;
+            margin-top: 0.5rem;
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.8rem;
+            border-left: 4px solid var(--gold);
+            padding-left: 1rem;
+            margin-top: 3rem;
+            margin-bottom: 1.5rem;
+        }
+
+        h3 {
+            font-size: 1.3rem;
+            color: var(--ink);
+            margin-top: 2rem;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            color: var(--slate);
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 12px;
+            margin: 2rem 0;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            border: 1px solid var(--border);
+        }
+
+        .tip {
+            background: rgba(201, 169, 110, 0.1);
+            border-left: 4px solid var(--gold);
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin: 2rem 0;
+        }
+
+        .tip strong {
+            color: var(--gold-dark);
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+
+        ul, ol {
+            margin-bottom: 1.5rem;
+            padding-left: 1.5rem;
+        }
+
+        li {
+            margin-bottom: 0.75rem;
+            color: var(--slate);
+        }
+
+        code {
+            background: var(--paper-dark);
+            padding: 0.2rem 0.4rem;
+            border-radius: 4px;
+            font-family: monospace;
+            color: var(--ink);
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 5rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.85rem;
+            color: var(--slate);
+        }
+
+        @media print {
+            body { background: white; }
+            .container { 
+                box-shadow: none; 
+                border: none; 
+                margin: 0; 
+                padding: 0;
+                width: 100%;
+            }
+            .no-print { display: none; }
+        }
+
+        .print-btn {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background: var(--ink);
+            color: white;
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .print-btn:hover {
+            transform: translateY(-2px);
+            background: var(--gold-dark);
+        }
+
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+        th { background: var(--paper-dark); }
+        blockquote.tip { border-left: 4px solid var(--gold); background: var(--paper-dark); margin: 1rem 0; padding: 0.6rem 1rem; }
+
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+        th { background: var(--paper-dark); }
+        blockquote.tip { border-left: 4px solid var(--gold); background: var(--paper-dark); margin: 1rem 0; padding: 0.6rem 1rem; }
+    </style>
+</head>
+<body>
+
+    <button class="print-btn no-print" onclick="window.print()">
+        🖨️ Guardar como PDF
+    </button>
+
+    <div class="container">
+        <header>
+            <h1>Recetas</h1>
+            <div class="subtitle">Manual de Usuario venero de 2027.</div>
+        </header>
+
+<p><strong>Versión enero de 2027.</strong> Cómo se usa. Instalación, atajo y variables: <a href="README.md"><code>README.md</code></a>. Funcionamiento por dentro: <a href="docs/FUNCIONAMIENTO.md"><code>docs/FUNCIONAMIENTO.md</code></a>.</p>
+<hr />
+<h2>1. Qué hace</h2>
+<p>Recetas guarda, <strong>casi sin esfuerzo</strong>, las recetas que ves en Instagram, TikTok, YouTube, Facebook o cualquier web. Las convierte en una ficha con <strong>ingredientes y pasos</strong>, <strong>en castellano y en medidas españolas</strong>, y las organiza en tus <strong>recetarios</strong>. También te propone recetas nuevas, te deja compartirlas y crea PDF y libros.</p>
+<hr />
+<h2>2. Empezar</h2>
+<ol>
+<li><strong>Crea tu cuenta</strong> (o entra con la invitación de un familiar), verifica tu correo y configura el <strong>doble factor</strong> con una app autenticadora. Puedes añadir <strong>Face ID / huella</strong> para entrar sin contraseña.</li>
+<li>Si quieres que traduzca y extraiga recetas del texto de los vídeos, añade una <strong>clave de Gemini</strong> (gratuita) donde te indique tu administrador (<code>GEMINI_API_KEY</code>). Sin ella, la app funciona pero guarda menos.</li>
+<li>Instala la app en tu móvil («Añadir a pantalla de inicio»).</li>
+</ol>
+<hr />
+<h2>3. Guardar una receta</h2>
+<ul>
+<li><strong>Desde el iPhone:</strong> en <em>Ajustes → Atajo del iPhone</em> copia el prompt, pégalo en la app <strong>Atajos</strong> y aparecerá <strong>«Guardar receta»</strong> en el botón de Compartir. Te pregunta en qué recetario guardarla.</li>
+<li><strong>Desde Android:</strong> la app instalada aparece como destino de <strong>Compartir</strong>.</li>
+<li><strong>Desde el PC (Chrome):</strong> en <em>Ajustes → Guardar desde el PC</em> descarga la <strong>extensión</strong> «Guardar en Recetas»; un clic guarda la página actual o el texto seleccionado.</li>
+<li><strong>A mano:</strong> pestaña <strong>Guardar</strong>: pega un enlace, escríbela, o usa <strong>Foto o captura</strong> (libro, tele, historia…; hasta 4 imágenes).</li>
+</ul>
+<p>Si la página no trae una receta clara, se guarda como <strong>borrador</strong> con su enlace: <strong>nunca se inventa nada</strong>. Si ya la tenías, te lo dice («Ya la tenías»).</p>
+<hr />
+<h2>4. Organizar</h2>
+<ul>
+<li><strong>Pendiente de clasificar:</strong> todo lo nuevo cae aquí. **Desliza → ** para llevarla a un recetario o **← ** para eliminarla.</li>
+<li><strong>Recetarios dentro de recetarios</strong> (hasta 3 niveles: «Cenas» › «Rápidas»); puedes renombrarlos, moverlos y eliminarlos. <strong>Eliminar un recetario nunca borra las recetas.</strong></li>
+<li><strong>Buscar</strong> por título, autor o ingrediente; el <strong>embudo</strong> filtra por plato (entrantes, primeros, segundos, postres) y por tipo (salado, dulce, carne, pescado…). <strong>🎲 Sorpréndeme</strong> te da una al azar.</li>
+<li><strong>Borrar una receta</strong> solo se hace de una en una y con confirmación (por quien la creó o el dueño del espacio).</li>
+</ul>
+<hr />
+<h2>5. La ficha de una receta</h2>
+<p>Foto, ingredientes, pasos, notas y el <strong>vídeo original</strong> al final. Además:
+*   <strong>Raciones</strong> con <strong>− / +</strong>: multiplica o divide las cantidades.
+*   <strong>Valores nutricionales</strong> por ración (estimados); en rojo lo que supera lo aconsejable.
+*   <strong>Traducir al castellano</strong> y <strong>Ver original</strong> si la receta venía en otro idioma o con otras medidas.
+*   <strong>Valorar</strong> (1 a 5 estrellas, cada persona la suya) y <strong>«La he hecho»</strong>: historial con fecha, comentario y foto.
+*   <strong>Transcribir el vídeo con IA</strong> (YouTube) si la receta no trae los pasos escritos.
+*   <strong>Compartir:</strong> un <strong>PDF</strong> o un <strong>enlace público</strong> único que puedes revocar. <strong>Enviar a Cookidoo</strong> (opcional y experimental).</p>
+<h3>Libro de recetas</h3>
+<p>En el Recetario, <strong>«Crear libro»</strong>: elige recetas (o todas las del filtro) y se genera un PDF con portada, índice con enlaces y una página por receta.</p>
+<hr />
+<h2>6. Descubrir</h2>
+<p>Pulsa <strong>Buscar recetas populares</strong>: la app busca en YouTube, Instagram y TikTok (hasta 30 propuestas, <strong>solo con la receta escrita</strong>). Puedes condicionarlas con palabras («navidad, tarta, -pescado») y tipo de plato. La ⭐ guarda una en el recetario que elijas; <strong>→</strong> la ubica y <strong>←</strong> la descarta. Lo que descubres es <strong>solo tuyo</strong> hasta que lo guardas en un recetario.</p>
+<hr />
+<h2>7. Familia</h2>
+<p>Quien entra por <strong>invitación</strong> se une al espacio de quien le invita: ve sus recetas y recetarios y tiene su propia bandeja, valoraciones y Descubrir. Los invitados no pueden invitar a otros.</p>
+<hr />
+<h2>8. Solución de problemas</h2>
+<ul>
+<li><strong>Se guardó como borrador:</strong> la página no tenía una receta clara; edítala a mano o usa «Foto o captura».</li>
+<li><strong>Instagram no reproduce el vídeo:</strong> Instagram no lo permite fuera de su app; usa el botón que lo abre.</li>
+<li><strong>Descubrir encuentra pocas de Instagram/TikTok:</strong> dependen de un buscador que puede limitar; repite más tarde.</li>
+<li><strong>El atajo avisa de que está desactualizado:</strong> copia de nuevo el prompt desde <em>Ajustes</em> y vuelve a crearlo.</li>
+<li><strong>Falla la traducción:</strong> comprueba que hay clave de Gemini (Ajustes muestra si la IA está activa).</li>
+</ul>
+
+        <footer>
+            Manual de Recetas - © 2027
+        </footer>
+    </div>
+
+</body>
+</html>
