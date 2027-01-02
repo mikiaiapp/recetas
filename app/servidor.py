@@ -261,14 +261,9 @@ class H(BaseHTTPRequestHandler):
                 job = secrets.token_urlsafe(10); LIBROS[job] = {"usuario": e, "estado": "generando", "t": time.time()}
                 import threading; threading.Thread(target=_libro_hilo, args=(job, e, str(b.get("titulo") or "Mis recetas")[:80], ids), daemon=True).start()
                 return self._json({"ok": True, "id": job})
-            if ruta.startswith("/api/receta/") and ruta.endswith("/analizar-video"):
-                return self._json({"ok": True, "receta": I.analizar_video(int(ruta.split("/")[3]), e)})
-            if ruta.startswith("/api/receta/") and ruta.endswith("/guardar-propuesta"):
-                return self._json({"ok": True, "receta": I.guardar_propuesta(int(ruta.split("/")[3]), e)})
-            if ruta.startswith("/api/receta/") and ruta.endswith("/descartar-propuesta"):
-                return self._json({"ok": True, "receta": I.descartar_propuesta(int(ruta.split("/")[3]), e)})
-            if ruta.startswith("/api/receta/") and ruta.endswith("/restaurar-previa"):
-                return self._json({"ok": True, "receta": I.restaurar_previa(int(ruta.split("/")[3]), e)})
+            for _n, _f in (("analizar-video", I.analizar_video), ("guardar-propuesta", I.guardar_propuesta), ("descartar-propuesta", I.descartar_propuesta), ("restaurar-previa", I.restaurar_previa)):
+                if ruta.startswith("/api/receta/") and ruta.endswith("/" + _n):       # cada apartado (ingredientes / pasos) se analiza y se guarda por separado
+                    return self._json({"ok": True, "receta": _f(int(ruta.split("/")[3]), e, str(self._cuerpo(maximo=2000).get("seccion") or ""))})
             if ruta.startswith("/api/receta/") and ruta.endswith("/transcribir"):
                 I.transcribir_video(int(ruta.split("/")[3]), e); return self._json({"ok": True})
             if ruta.startswith("/api/receta/") and ruta.endswith("/valorar"):
