@@ -898,7 +898,7 @@ def _url_video_directo(url):
                 if v.startswith("http"): return v
     return ""
 
-def _descargar_video(u, maximo=18_000_000):
+def _descargar_video(u, maximo=60_000_000):
     if not u or not url_publica(u): return b""
     try:
         r = urllib.request.build_opener(_SinRedirPrivada).open(urllib.request.Request(u, headers={"User-Agent": UA, "Referer": "https://www.instagram.com/"}), timeout=30)
@@ -906,8 +906,8 @@ def _descargar_video(u, maximo=18_000_000):
         d = r.read(maximo + 1); return d if len(d) <= maximo else b""
     except Exception: return b""
 
-def _descargar_video_ytdlp(url, maximo=18_000_000):
-    """Descarga el vídeo (calidad baja, con audio, hasta ~18 MB) con yt-dlp: TikTok e Instagram públicos. Devuelve los bytes o b'' si no se puede (p. ej. Instagram pide iniciar sesión)."""
+def _descargar_video_ytdlp(url, maximo=60_000_000):
+    """Descarga el vídeo (calidad baja, con audio, hasta ~60 MB) con yt-dlp: TikTok e Instagram públicos. Devuelve los bytes o b'' si no se puede (p. ej. Instagram pide iniciar sesión)."""
     import shutil, subprocess, sys, tempfile
     if not url_publica(url): return b""
     carpeta = tempfile.mkdtemp(prefix="video-", dir="/tmp")
@@ -924,15 +924,31 @@ def _descargar_video_ytdlp(url, maximo=18_000_000):
     return b""
 
 def _gemini_video_bytes(prompt, datos):
-    """Gemini con un vídeo enviado dentro de la petición (hasta ~18 MB). Devuelve el JSON de la respuesta o None."""
+    """Gemini con un vídeo subido a su API de ficheros (admite vídeos grandes; se borra al terminar). Devuelve el JSON de la respuesta o None."""
     if not CLAVE_IA: return None
-    import base64
+    import time as _t
+    base = "https://generativelanguage.googleapis.com"; cab = {"x-goog-api-key": CLAVE_IA}; nombre = ""
     try:
-        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
-            data=json.dumps({"contents": [{"parts": [{"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(datos).decode()}}, {"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        r = urllib.request.Request(base + "/upload/v1beta/files", data=json.dumps({"file": {"display_name": "receta"}}).encode(), method="POST",
+            headers=dict(cab, **{"X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start", "X-Goog-Upload-Header-Content-Length": str(len(datos)), "X-Goog-Upload-Header-Content-Type": "video/mp4", "Content-Type": "application/json"}))
+        destino = urllib.request.urlopen(r, timeout=60).headers["X-Goog-Upload-URL"]
+        r = urllib.request.Request(destino, data=datos, method="POST", headers={"Content-Length": str(len(datos)), "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize"})
+        f = json.load(urllib.request.urlopen(r, timeout=300))["file"]; nombre = f["name"]
+        for _ in range(45):                                          # el vídeo se procesa unos segundos antes de poder usarse
+            if f.get("state") == "ACTIVE": break
+            if f.get("state") == "FAILED": raise ValueError("Gemini no pudo procesar el vídeo")
+            _t.sleep(4); f = json.load(urllib.request.urlopen(urllib.request.Request(base + "/v1beta/" + nombre, headers=cab), timeout=30))
+        else: raise ValueError("el vídeo tarda demasiado en procesarse")
+        r = urllib.request.Request(base + "/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": [{"file_data": {"mime_type": "video/mp4", "file_uri": f["uri"]}}, {"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode(),
+            headers=dict(cab, **{"Content-Type": "application/json"}))
         d = json.loads(json.load(urllib.request.urlopen(r, timeout=300))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
     except Exception as e:
-        print("[recetas] vídeo (fichero):", type(e).__name__, str(e)[:100], flush=True); return None
+        print("[recetas] vídeo (fichero):", type(e).__name__, str(e)[:160], flush=True); return None
+    finally:
+        if nombre:
+            try: urllib.request.urlopen(urllib.request.Request(base + "/v1beta/" + nombre, method="DELETE", headers=cab), timeout=20)
+            except Exception: pass
 
 def analizar_video(rid, email):
     """Receta ya guardada de un vídeo (YouTube, Instagram o TikTok): la IA ve y escucha el vídeo y la reescribe con más detalle (cantidades, tiempos, temperaturas, técnica), partiendo de lo que ya hay.
@@ -952,7 +968,7 @@ def analizar_video(rid, email):
         datos = _descargar_video_ytdlp(url)
         if not datos:
             v = _url_video_directo(url); datos = _descargar_video(v) if v else b""
-        if not datos: raise ValueError("No he podido descargar el vídeo: Instagram suele exigir iniciar sesión para bajarlo (TikTok y YouTube sí se pueden), o el vídeo pesa demasiado")
+        if not datos: raise ValueError("No he podido descargar el vídeo: Instagram suele exigir iniciar sesión para bajarlo (TikTok y YouTube sí se pueden), o el vídeo pesa más de 60 MB")
         d = _gemini_video_bytes(prompt, datos)
     ing = [str(x).strip() for x in (d or {}).get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in (d or {}).get("pasos") or [] if str(x).strip()]
     if not (ing and pasos): raise ValueError("La IA no ha sacado una receta del vídeo (puede ser privado, sin voz o no ser una receta). Inténtalo de nuevo más tarde")
