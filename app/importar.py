@@ -906,6 +906,23 @@ def _descargar_video(u, maximo=18_000_000):
         d = r.read(maximo + 1); return d if len(d) <= maximo else b""
     except Exception: return b""
 
+def _descargar_video_ytdlp(url, maximo=18_000_000):
+    """Descarga el vídeo (calidad baja, con audio, hasta ~18 MB) con yt-dlp: TikTok e Instagram públicos. Devuelve los bytes o b'' si no se puede (p. ej. Instagram pide iniciar sesión)."""
+    import shutil, subprocess, sys, tempfile
+    if not url_publica(url): return b""
+    carpeta = tempfile.mkdtemp(prefix="video-", dir="/tmp")
+    try:
+        subprocess.run([sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings", "--quiet", "-f", "worst[ext=mp4]/worst", "--max-filesize", str(maximo), "--socket-timeout", "20", "-o", carpeta + "/v.%(ext)s", url],
+                       capture_output=True, timeout=150, env={"HOME": carpeta, "PATH": os.environ.get("PATH", "")})
+        for f in os.listdir(carpeta):
+            if f.startswith("v.") and not f.endswith((".part", ".ytdl")):
+                d = open(os.path.join(carpeta, f), "rb").read(maximo + 1)
+                return d if len(d) <= maximo else b""
+    except Exception as e:
+        print("[recetas] yt-dlp:", type(e).__name__, flush=True)
+    finally: shutil.rmtree(carpeta, ignore_errors=True)
+    return b""
+
 def _gemini_video_bytes(prompt, datos):
     """Gemini con un vídeo enviado dentro de la petición (hasta ~18 MB). Devuelve el JSON de la respuesta o None."""
     if not CLAVE_IA: return None
@@ -932,8 +949,10 @@ def analizar_video(rid, email):
               "Puedes apoyarte en la receta actual, pero corrígela y complétala con el vídeo. Responde solo JSON con: ingredientes (lista, una línea por ingrediente), pasos (lista, uno por paso), tiempo (texto breve o vacío), raciones (texto o vacío), notas (aclaraciones útiles o vacío).\n\n" + actual)
     if yt: d = _gemini_video(prompt, url)
     else:
-        v = _url_video_directo(url); datos = _descargar_video(v) if v else b""
-        if not datos: raise ValueError("No he podido acceder al vídeo: Instagram y TikTok no lo dejan descargar sin sesión, o pesa demasiado. Las recetas de YouTube sí se pueden analizar")
+        datos = _descargar_video_ytdlp(url)
+        if not datos:
+            v = _url_video_directo(url); datos = _descargar_video(v) if v else b""
+        if not datos: raise ValueError("No he podido descargar el vídeo: Instagram suele exigir iniciar sesión para bajarlo (TikTok y YouTube sí se pueden), o el vídeo pesa demasiado")
         d = _gemini_video_bytes(prompt, datos)
     ing = [str(x).strip() for x in (d or {}).get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in (d or {}).get("pasos") or [] if str(x).strip()]
     if not (ing and pasos): raise ValueError("La IA no ha sacado una receta del vídeo (puede ser privado, sin voz o no ser una receta). Inténtalo de nuevo más tarde")
