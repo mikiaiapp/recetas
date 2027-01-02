@@ -41,6 +41,9 @@ Foto, ingredientes, pasos, notas y el **vídeo original** al final. Además:
 *   **Traducir al castellano** y **Ver original** si la receta venía en otro idioma o con otras medidas.
 *   **Valorar** (1 a 5 estrellas, cada persona la suya) y **«La he hecho»**: historial con fecha, comentario y foto.
 *   **Transcribir el vídeo con IA** (YouTube) si la receta no trae los pasos escritos.
+*   **✦ Analizar con IA** (el botón verde bajo el título): la IA **ve y escucha el vídeo** original y detalla lo que la receta trae resumido. Eliges con casillas *Ingredientes*, *Preparación* y/o *Valores nutricionales*. Ingredientes y preparación aparecen como **propuesta** en su apartado: pulsa **Guardar** si te convence o **Descartar**; después puedes **Volver a la versión anterior** o analizar de nuevo. Cada apartado es independiente y nunca inventa: si una cantidad no se dice en el vídeo, no la pone. Funciona con vídeos de YouTube, TikTok e Instagram (Instagram a veces exige iniciar sesión y no se puede descargar).
+*   **Receta anterior / siguiente:** los dos botones de flecha junto a «Volver» recorren la lista desde la que abriste la receta; el contador (`12/48`) indica en qué receta estás y cuántas hay en ese recetario o búsqueda.
+*   **Autor:** su nombre es un enlace a su perfil en Instagram, TikTok o YouTube.
 *   **Compartir:** un **PDF** o un **enlace público** único que puedes revocar. **Enviar a Cookidoo** (opcional y experimental).
 
 ### Libro de recetas
@@ -63,6 +66,7 @@ Quien entra por **invitación** se une al espacio de quien le invita: ve sus rec
 *   **Instagram no reproduce el vídeo:** Instagram no lo permite fuera de su app; usa el botón que lo abre.
 *   **Descubrir encuentra pocas de Instagram/TikTok:** dependen de un buscador que puede limitar; repite más tarde.
 *   **El atajo avisa de que está desactualizado:** copia de nuevo el prompt desde *Ajustes* y vuelve a crearlo.
+*   **«Analizar con IA» dice que no puede acceder al vídeo:** Instagram suele exigir iniciar sesión; prueba con otra receta o usa la transcripción de YouTube. Tampoco funciona con vídeos privados o de más de 60 MB.
 *   **Falla la traducción:** comprueba que hay clave de Gemini (Ajustes muestra si la IA está activa).
 
 ---

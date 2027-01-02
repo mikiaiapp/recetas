@@ -12,12 +12,12 @@ Un **recetario personal y familiar** que se llena casi solo: compartes un vídeo
 | Interfaz | Una sola página HTML (`app/index.html`), PWA instalable (manifiesto, *share target* en Android, deslizar para actualizar) |
 | Módulos | `servidor.py` (rutas), `almacen.py` (SQLite), `importar.py` (lectura de enlaces, IA, descubrir, nutrición, traducción), `usuarios.py` y `passkeys_web.py` (cuentas), `libro.py` (PDF), `publica.py` (página pública de una receta), `cookidoo.py` y `cookidoo_directo.py` (envío a Cookidoo) |
 | Extensión | `app/extension/`: extensión de Chrome «Guardar en Recetas» (se descarga desde Ajustes ya apuntando al servidor) |
-| Contenedor | `recetas`, puerto interno 8080 (`PORT_EXTERNO`, 8093 por defecto), usuario sin privilegios (10001); incluye Chromium (lectura de páginas que exigen navegador, p. ej. Facebook) y, si se puede instalar, `cookidoo-mcp` |
+| Contenedor | `recetas`, puerto interno 8080 (`PORT_EXTERNO`, 8093 por defecto), usuario sin privilegios (10001); incluye Chromium (lectura de páginas que exigen navegador, p. ej. Facebook), `yt-dlp` (descarga de vídeos de TikTok e Instagram para «Analizar con IA») y, si se puede instalar, `cookidoo-mcp` |
 | Datos | Carpeta del servidor montada en `/data` (`RECETAS_DATOS`): base SQLite, imágenes y cuentas |
 | Salud | `GET /healthz` |
 
 ### Datos (SQLite)
-`espacios` y `miembros` (los datos se agrupan en **espacios**: quien se registra por su cuenta recibe uno vacío; quien entra por invitación se une al de quien lo invita), `recetas` (una sola vez por espacio; se identifica por su enlace de origen), `recetarios` (genéricos o propios; hasta 3 niveles) y `recetario_receta` (una receta puede estar en varios), `valoraciones` (nota de 1 a 5 por persona), `hechas` (historial «la he hecho», con fecha, comentario y foto), `descubrir`, `fuentes`, `descartadas`, `vistas` y `estrellas` (Descubrir es **individual**), `tokens` (claves personales del atajo, revocables), `cookidoo_cuentas` y `youtube_claves` (cifradas con una clave derivada de `JWT_SECRET`).
+`espacios` y `miembros` (los datos se agrupan en **espacios**: quien se registra por su cuenta recibe uno vacío; quien entra por invitación se une al de quien lo invita), `recetas` (una sola vez por espacio; se identifica por su enlace de origen; incluye `propuesta` y `previa` del análisis con IA, y el autor sin «@»), `recetarios` (genéricos o propios; hasta 3 niveles) y `recetario_receta` (una receta puede estar en varios), `valoraciones` (nota de 1 a 5 por persona), `hechas` (historial «la he hecho», con fecha, comentario y foto), `descubrir`, `fuentes`, `descartadas`, `vistas` y `estrellas` (Descubrir es **individual**), `tokens` (claves personales del atajo, revocables), `cookidoo_cuentas` y `youtube_claves` (cifradas con una clave derivada de `JWT_SECRET`).
 
 ## 3. Cómo se guarda una receta
 1. **Entrada:** atajo del iPhone (genera su propio prompt en Ajustes), compartir desde Android, extensión o marcador de Chrome, pegar un enlace, escribirla a mano, **foto o captura** (hasta 4 imágenes leídas con visión) o carga en bloque (`POST /api/migrar`, hasta 100 por llamada).
@@ -26,6 +26,7 @@ Un **recetario personal y familiar** que se llena casi solo: compartes un vídeo
 4. **Sin duplicados:** se reconoce por el enlace y por el origen (misma cuenta o canal y mismo plato); una variante sí es otra receta. Ajustes → «Revisar duplicados» fusiona de una en una.
 5. **Foto** guardada en el servidor (los enlaces de las redes caducan) y **valores nutricionales** por ración calculados en segundo plano.
 6. **Pendiente de clasificar:** todo lo nuevo cae en esa bandeja; se reparte con deslizar → (a un recetario) o ← (eliminar).
+7. **Analizar con IA (a petición, desde la ficha):** selector con *Ingredientes*, *Preparación* y *Valores nutricionales*. Para los dos primeros, Gemini **ve y escucha el vídeo** y devuelve solo ese apartado (`importar.analizar_video(rid, email, seccion)`): YouTube se pasa por enlace; TikTok e Instagram se descargan antes con `yt-dlp` (calidad baja con audio, ≤ 60 MB, carpeta temporal que se borra) y se suben a la **API de ficheros de Gemini** (subida reanudable, espera a `ACTIVE`, consulta y borrado). La respuesta **no modifica la receta**: queda como *propuesta* (columna `propuesta`, un JSON con una entrada por apartado) y se aplica con `guardar_propuesta` (la versión anterior de ese apartado pasa a `previa`), se tira con `descartar_propuesta` o se deshace con `restaurar_previa`. Cada apartado es independiente. Los valores nutricionales usan la ruta de siempre (`…/nutricion`) y se guardan directamente. Prompt: solo lo que se dice o se ve; si una cantidad no se dice, no se pone.
 
 ## 4. Rutas (agrupadas)
 Acceso por sesión (cookie) o, solo en las rutas del atajo, por **clave personal** (`Authorization: Bearer …`). Las páginas de cuenta (`/login`, `/registro`, `/olvide`, `/2fa`, `/cuenta`, `/passkeys…`) las sirve `usuarios.py`/`passkeys_web.py`.
@@ -35,7 +36,7 @@ Acceso por sesión (cookie) o, solo en las rutas del atajo, por **clave personal
 | Públicas | `GET /healthz`, `/manifest.webmanifest`, `/ptr.js`, iconos, `/recetas-chrome.zip` | Salud, PWA y extensión |
 | Receta compartida | `GET /r/<token>`, `/r/<token>/pdf`, `/r/<token>/foto` | Página pública de solo lectura (sin sesión, `noindex`) |
 | Recetas | `GET /api/recetas`, `/api/aleatoria`, `/api/receta/<id>[/pdf]`; `POST /api/receta`, `/api/importar`, `/api/importar-foto`, `/api/migrar`; `PUT /api/receta/<id>`; `DELETE /api/receta/<id>` | Listar, buscar, sorpresa, ver, crear, importar, editar y borrar (de una en una; solo quien la creó o el dueño del espacio) |
-| Acciones de una receta | `POST /api/receta/<id>/{nutricion,traducir,transcribir,valorar,hecha,compartir,recetarios,imagen,cookidoo}`; `DELETE …/compartir` y `DELETE /api/hecha/<id>` | Nutrición, traducción, transcripción de YouTube con IA, nota, «la he hecho», enlace público, recetarios, foto, envío a Cookidoo |
+| Acciones de una receta | `POST /api/receta/<id>/{nutricion,traducir,transcribir,analizar-video,guardar-propuesta,descartar-propuesta,restaurar-previa,valorar,hecha,compartir,recetarios,imagen,cookidoo}`; `DELETE …/compartir` y `DELETE /api/hecha/<id>` | Nutrición, traducción, transcripción de YouTube con IA, análisis del vídeo por apartado (`{"seccion": "ingredientes"|"pasos"}`) con propuesta que se guarda, se descarta o se deshace, nota, «la he hecho», enlace público, recetarios, foto, envío a Cookidoo |
 | Recetarios | `GET/POST /api/recetarios`, `/api/recetarios/nombres` (atajo), `POST /api/recetarios/<id>/mover`, `PUT` (renombrar) y `DELETE /api/recetarios/<id>` | Organizar (borrar un recetario nunca borra recetas) |
 | Libros y PDF | `POST /api/libro`, `GET /api/libro/<id>` | Libro de recetas en PDF (portada, índice con enlaces, secciones) |
 | Descubrir | `GET /api/descubrir`, `/api/descubrir/estado`; `POST /api/descubrir/actualizar`, `/api/descubrir/<id>/{foto,descartar,guardar,estrella}`; `GET/POST/DELETE /api/fuentes` | Propuestas de YouTube, Instagram y TikTok con receta escrita; fuentes propias (canales o RSS) |
@@ -70,6 +71,7 @@ Ninguna directa: el agente no lee ni escribe las recetas.
 - **Sin clave de Gemini** la app funciona pero no traduce, no extrae recetas del texto de los vídeos y etiqueta solo por palabras clave.
 - Cookidoo usa un conector no oficial que puede dejar de funcionar.
 - La transcripción de vídeos de YouTube con IA usa una función en vista previa de Gemini.
+- **Analizar con IA:** Instagram suele exigir iniciar sesión para descargar sus vídeos (`yt-dlp` puede fallar o romperse cuando la red cambia; TikTok y YouTube van mejor); tope de 60 MB por vídeo; cada análisis descarga y sube el vídeo (tarda y consume cuota de Gemini); no se usan cookies de ninguna cuenta.
 - Una sola página HTML grande y sin pruebas automáticas.
 
 ## 11. Mantenimiento de la documentación

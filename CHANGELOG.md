@@ -2,6 +2,13 @@
 
 > Sin etiquetas de versión. Historial agrupado por fechas, reconstruido desde el repositorio el 1/1/2027 (112 cambios, del 17/12/2026 al 1/1/2027). Detalle en [`docs/FUNCIONAMIENTO.md`](docs/FUNCIONAMIENTO.md).
 
+## 2027-01 (2–2)
+- **Analizar con IA (un solo botón):** en la ficha, selector con *Ingredientes*, *Preparación* y *Valores nutricionales* (una, dos o las tres). La IA **ve y escucha el vídeo** (YouTube por enlace; TikTok e Instagram descargándolo con `yt-dlp`, hasta 60 MB, subido a la API de ficheros de Gemini) y propone una versión más detallada **sin inventar**. Ingredientes y preparación son **independientes** y quedan como *propuesta* con Guardar / Descartar; cada apartado conserva su versión anterior («Volver a la versión anterior»). Columnas nuevas `propuesta` y `previa`.
+- **Receta anterior / siguiente** en la cabecera de la ficha (mismo diseño que «Volver») con contador `posición/total`; «siguiente» carga más recetas si hace falta.
+- **Autor** guardado sin «@» (migración al arrancar) y enlace a su perfil de Instagram, TikTok o YouTube.
+- **Extensión de Chrome** «Guardar en Recetas» con icono (logo y flechas de sincronización) descargable desde Ajustes (`/recetas-chrome.zip`).
+- Dockerfile: añade `yt-dlp`.
+
 ## 2027-01 (1–1)
 - **Extensión de Chrome «Guardar en Recetas»** con icono, descargable desde Ajustes; el marcador queda como alternativa.
 - **Cookidoo:** recuadro «Conectada» con la cuenta y los recetarios Thermomix.

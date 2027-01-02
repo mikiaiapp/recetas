@@ -39,6 +39,15 @@
 | **Nunca se borra nada en lote** | Una receta solo se borra de **una en una**, con confirmación. Eliminar un recetario, descartar propuestas o detectar duplicados jamás borran recetas. |
 | **No duplica** | Reconoce una receta por su enlace y también por su **origen**: misma cuenta o canal + mismo plato = misma receta («Ya la tenías»). Una variante («Tiramisú de fresa») sí es otra. |
 
+### ✦ Analizar con IA: la receta tal como se cuenta en el vídeo
+Muchas recetas de Instagram, TikTok o YouTube no traen los pasos escritos, o solo un resumen: lo importante (cantidades, tiempos, temperaturas, el truco del cocinero) **se dice en el vídeo**. Un solo botón, **«Analizar con IA»**, en la ficha de cada receta lo resuelve:
+
+1. Se abre un **selector** donde marcas una, dos o las tres opciones: **Ingredientes**, **Preparación** y **Valores nutricionales**.
+2. **La IA ve y escucha el vídeo** (Gemini; YouTube directamente, TikTok e Instagram descargándolo antes con `yt-dlp`, hasta ~60 MB) y redacta solo lo que se dice o se ve: **no inventa** ingredientes, cantidades ni pasos, y si una cantidad no se dice, no la pone.
+3. **Tú decides:** ingredientes y preparación aparecen como **propuesta** en su propio apartado, con **Guardar** o **Descartar**. La receta no cambia hasta que la aceptas; después puedes **volver a la versión anterior** de cada apartado y repetir el análisis cuando quieras. Los valores nutricionales se estiman por ración y se guardan directamente.
+
+Cada apartado es **independiente**: puedes detallar los pasos y dejar los ingredientes como estaban. Hace falta la clave de Gemini (`GEMINI_API_KEY`); en Instagram puede fallar si la publicación exige iniciar sesión, y la app lo dice con claridad.
+
 ### Organizar
 | | |
 |---|---|
@@ -46,6 +55,7 @@
 | **Bandeja «Pendiente de clasificar»** | Lo nuevo cae aquí. **Desliza →** para pasarla a un recetario y **← desliza** para eliminarla: clasificar 20 recetas lleva un minuto. |
 | **Navegación simple** | Por defecto ves todas tus recetas (en páginas de 50, con el total real). Tres tarjetas llevan a lo pendiente, a los recetarios y a todo. |
 | **Buscar y filtrar** | Buscador por título, autor o ingrediente y un **embudo** con dos columnas: *plato* (entrantes, primeros, segundos, postres) y *tipo* (salado, dulce, carne, pescado, marisco, verdura, pasta y arroz, legumbres, huevos, sin horno). Las recetas se **etiquetan solas** (con IA o por palabras clave). |
+| **Receta anterior y siguiente** | En la cabecera de la ficha, junto a «Volver», dos botones del mismo diseño recorren las recetas en el orden de la lista desde la que la abriste, con un contador `12/48` (posición / total del recetario o de la búsqueda). |
 | **🎲 Sorpréndeme** | Una receta al azar respetando los filtros. |
 | **Valores nutricionales** | Al guardar una receta se completan solos, en segundo plano, los valores **por ración** (energía, grasas y saturadas, carbohidratos y azúcares, fibra, proteínas y sal): si la receta ya los trae (datos estructurados de la web o texto de la app de origen) se guardan tal cual y se indica; si no, los **estima Gemini** a partir de los ingredientes (siempre marcados como estimación orientativa). También se completan las recetas antiguas, poco a poco. La ficha permite recalcularlos con IA. |
 | **Ficha completa** | Foto (guardada en tu servidor: los enlaces de las redes caducan), ingredientes, pasos, notas, el **vídeo original incrustado al final** (Instagram, TikTok, YouTube, Vimeo, Facebook) y botón «Abrir en…» si una plataforma no deja incrustarlo. |
@@ -181,7 +191,7 @@ Estilo **editorial**: fondo crema, títulos en mayúsculas muy gruesas, etiqueta
 - **Raciones escalables**: en la ficha, − / + multiplica o divide las cantidades de los ingredientes (fracciones, rangos y cantidades entre paréntesis respetados; no toca temperaturas ni tiempos).
 - **Perfil del autor**: en la ficha, el nombre del autor (`@usuario`, siempre con una sola arroba) enlaza con su perfil en Instagram, TikTok o YouTube.
 - **Receta anterior / siguiente**: en la cabecera de la ficha, junto a «Volver», dos botones del mismo diseño recorren las recetas en el orden de la lista desde la que se abrió, con un contador `posición/total` (p. ej. `12/48`) del recetario o la búsqueda; «siguiente» carga más recetas si hace falta.
-- **Analizar con IA (un solo botón)**: en la ficha, el botón «Analizar con IA» abre un selector donde eliges una, dos o las tres opciones: *Ingredientes*, *Preparación* (Gemini ve y escucha el vídeo: YouTube directamente; TikTok e Instagram descargándolo con `yt-dlp`, hasta ~60 MB; Instagram puede pedir sesión y fallar) y *Valores nutricionales* (estimación por ración). Ingredientes y preparación quedan como **propuesta** en su apartado, con «Guardar» y «Descartar» (y «Volver a la versión anterior» tras guardar); los valores nutricionales se calculan directamente.
+- **Analizar con IA (un solo botón)**: ver la sección «Analizar con IA» más arriba. Detalle técnico: `POST /api/receta/<id>/analizar-video` (con `{"seccion": "ingredientes"|"pasos"}`), `…/guardar-propuesta`, `…/descartar-propuesta` y `…/restaurar-previa`; descarga con `yt-dlp` (incluido en la imagen de Docker) y subida del vídeo a la API de ficheros de Gemini.
 - **Mover recetarios**: «Mover» en un recetario lo cambia de padre con sus subrecetarios (máx. 3 niveles; no dentro de sí mismo).
 - **Recetas repetidas**: Ajustes → «Revisar duplicados» (mismo enlace, o mismo autor y plato); se fusionan de una en una con confirmación: los recetarios pasan a la que conservas y la otra se elimina.
 - **YouTube con API oficial (opcional)**: en Ajustes cada usuario pega su clave de la API de YouTube Data v3 o sube un fichero que la contenga (se guarda cifrada); también vale `YOUTUBE_API_KEY` en el stack. Si la API falla (cuota…) se lee su web como antes.
