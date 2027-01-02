@@ -263,6 +263,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "id": job})
             if ruta.startswith("/api/receta/") and ruta.endswith("/analizar-video"):
                 return self._json({"ok": True, "receta": I.analizar_video(int(ruta.split("/")[3]), e)})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/guardar-propuesta"):
+                return self._json({"ok": True, "receta": I.guardar_propuesta(int(ruta.split("/")[3]), e)})
+            if ruta.startswith("/api/receta/") and ruta.endswith("/descartar-propuesta"):
+                return self._json({"ok": True, "receta": I.descartar_propuesta(int(ruta.split("/")[3]), e)})
             if ruta.startswith("/api/receta/") and ruta.endswith("/restaurar-previa"):
                 return self._json({"ok": True, "receta": I.restaurar_previa(int(ruta.split("/")[3]), e)})
             if ruta.startswith("/api/receta/") and ruta.endswith("/transcribir"):

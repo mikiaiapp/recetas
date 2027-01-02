@@ -35,7 +35,7 @@ def con():
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         _C = sqlite3.connect(DB, check_same_thread=False, isolation_level=None); _C.row_factory = sqlite3.Row
         _C.executescript(ESQUEMA)
-        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "previa TEXT DEFAULT ''", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "compartir TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
+        for col in ("img_intento INTEGER DEFAULT 0", "embed TEXT DEFAULT ''", "etiq_intento INTEGER DEFAULT 0", "categoria TEXT DEFAULT ''", "autor_intento INTEGER DEFAULT 0", "previa TEXT DEFAULT ''", "propuesta TEXT DEFAULT ''", "trad_intento INTEGER DEFAULT 0", "adaptada TEXT DEFAULT ''", "cookidoo TEXT DEFAULT ''", "compartir TEXT DEFAULT ''", "original TEXT DEFAULT ''", "nutricion TEXT DEFAULT ''", "nutri_intento INTEGER DEFAULT 0"):
             try: _C.execute("ALTER TABLE recetas ADD COLUMN " + col)
             except sqlite3.OperationalError: pass
         for tabla, col in (("descubrir", "espacio INTEGER"), ("recetarios", "padre INTEGER"), ("tokens", "atajo INTEGER DEFAULT 0"), ("recetarios", "thermomix INTEGER DEFAULT 0"), ("cookidoo_cuentas", "foto_auto INTEGER DEFAULT 1")):

@@ -952,7 +952,7 @@ def _gemini_video_bytes(prompt, datos):
 
 def analizar_video(rid, email):
     """Receta ya guardada de un vídeo (YouTube, Instagram o TikTok): la IA ve y escucha el vídeo y la reescribe con más detalle (cantidades, tiempos, temperaturas, técnica), partiendo de lo que ya hay.
-    Solo lo que se dice o se ve. Guarda la versión anterior en «previa» para poder volver."""
+    Solo lo que se dice o se ve. Deja el resultado como propuesta (columna «propuesta») sin tocar la receta; se aplica con guardar_propuesta()."""
     r = A.obtener(rid, email)
     if not r: raise ValueError("no existe")
     if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")
@@ -972,10 +972,24 @@ def analizar_video(rid, email):
         d = _gemini_video_bytes(prompt, datos)
     ing = [str(x).strip() for x in (d or {}).get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in (d or {}).get("pasos") or [] if str(x).strip()]
     if not (ing and pasos): raise ValueError("La IA no ha sacado una receta del vídeo (puede ser privado, sin voz o no ser una receta). Inténtalo de nuevo más tarde")
-    nota = "Detallada con IA a partir del vídeo: conviene revisar las cantidades y los pasos." + ("\n" + str(d.get("notas")) if d.get("notas") else "")
+    prop = {"ingredientes": ing[:80], "pasos": pasos[:80], "tiempo": str(d.get("tiempo") or "")[:100], "raciones": str(d.get("raciones") or "")[:100], "notas": str(d.get("notas") or "")[:1000]}
+    A.con().execute("UPDATE recetas SET propuesta=? WHERE id=?", (json.dumps(prop, ensure_ascii=False), int(rid)))      # solo una propuesta: la receta no cambia hasta que Miki la guarde
+    return A.obtener(rid, email)
+
+def guardar_propuesta(rid, email):
+    """Aplica la propuesta de «Analizar el vídeo»: guarda la versión actual en «previa» (para poder volver) y la sustituye."""
+    r = A.obtener(rid, email)
+    if not r or not r.get("propuesta"): raise ValueError("No hay propuesta que guardar")
+    p = json.loads(r["propuesta"])
+    nota = "Detallada con IA a partir del vídeo: conviene revisar las cantidades y los pasos." + ("\n" + p["notas"] if p.get("notas") else "")
     previa = json.dumps({"ingredientes": r.get("ingredientes") or [], "pasos": r.get("pasos") or [], "notas": r.get("notas") or ""}, ensure_ascii=False)
-    A.con().execute("UPDATE recetas SET previa=?, ingredientes=?, pasos=?, estado='guardada', notas=?, tiempo=CASE WHEN COALESCE(tiempo,'')='' THEN ? ELSE tiempo END, raciones=CASE WHEN COALESCE(raciones,'')='' THEN ? ELSE raciones END WHERE id=?",
-                    (previa, json.dumps(ing[:80], ensure_ascii=False), json.dumps(pasos[:80], ensure_ascii=False), (str(r.get("notas") or "") + ("\n" if r.get("notas") else "") + nota)[:2000], str(d.get("tiempo") or "")[:100], str(d.get("raciones") or "")[:100], int(rid)))
+    A.con().execute("UPDATE recetas SET previa=?, propuesta='', ingredientes=?, pasos=?, estado='guardada', notas=?, tiempo=CASE WHEN COALESCE(tiempo,'')='' THEN ? ELSE tiempo END, raciones=CASE WHEN COALESCE(raciones,'')='' THEN ? ELSE raciones END WHERE id=?",
+                    (previa, json.dumps(p["ingredientes"], ensure_ascii=False), json.dumps(p["pasos"], ensure_ascii=False), (str(r.get("notas") or "") + ("\n" if r.get("notas") else "") + nota)[:2000], p.get("tiempo") or "", p.get("raciones") or "", int(rid)))
+    return A.obtener(rid, email)
+
+def descartar_propuesta(rid, email):
+    if not A.obtener(rid, email): raise ValueError("no existe")
+    A.con().execute("UPDATE recetas SET propuesta='' WHERE id=?", (int(rid),))
     return A.obtener(rid, email)
 
 def restaurar_previa(rid, email):
