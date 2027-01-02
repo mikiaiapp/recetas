@@ -883,6 +883,74 @@ def transcribir_video(rid, email):
               (json.dumps(ing[:60], ensure_ascii=False), json.dumps(pasos[:60], ensure_ascii=False), (str(r.get("notas") or "") + ("\n" if r.get("notas") else "") + nota)[:2000], str(d.get("tiempo") or "")[:100], str(d.get("raciones") or "")[:100], int(rid)))
     return A.obtener(rid, email)
 
+def _url_video_directo(url):
+    """Dirección del fichero de vídeo de un reel de Instagram o un TikTok público (si la red la deja ver sin sesión), o ''."""
+    u = url or ""; paginas = []
+    mi = re.search(r"instagram\.com/(?:[\w.]+/)?(reels?|p|tv)/([\w-]+)", u, re.I)
+    if mi: paginas.append("https://www.instagram.com/%s/%s/embed/captioned/" % ("reel" if mi.group(1).lower().startswith("reel") else mi.group(1).lower(), mi.group(2)))
+    if "tiktok.com" in u.lower(): paginas.append(u)
+    for pg in paginas:
+        h = descargar(pg) or ""
+        for pat in (r'"video_url"\s*:\s*"([^"]+)"', r'"playAddr"\s*:\s*"([^"]+)"', r'<meta[^>]+property="og:video(?::secure_url)?"[^>]+content="([^"]+)"', r'<source[^>]+src="([^"]+\.mp4[^"]*)"'):
+            x = re.search(pat, h)
+            if x:
+                v = html.unescape(x.group(1)).replace("\\u0026", "&").replace("\\u002F", "/").replace("\\/", "/")
+                if v.startswith("http"): return v
+    return ""
+
+def _descargar_video(u, maximo=18_000_000):
+    if not u or not url_publica(u): return b""
+    try:
+        r = urllib.request.build_opener(_SinRedirPrivada).open(urllib.request.Request(u, headers={"User-Agent": UA, "Referer": "https://www.instagram.com/"}), timeout=30)
+        if "video" not in (r.headers.get("Content-Type") or "video"): return b""
+        d = r.read(maximo + 1); return d if len(d) <= maximo else b""
+    except Exception: return b""
+
+def _gemini_video_bytes(prompt, datos):
+    """Gemini con un vídeo enviado dentro de la petición (hasta ~18 MB). Devuelve el JSON de la respuesta o None."""
+    if not CLAVE_IA: return None
+    import base64
+    try:
+        r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % MODELO,
+            data=json.dumps({"contents": [{"parts": [{"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(datos).decode()}}, {"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": CLAVE_IA})
+        d = json.loads(json.load(urllib.request.urlopen(r, timeout=300))["candidates"][0]["content"]["parts"][0]["text"]); return d if isinstance(d, dict) else None
+    except Exception as e:
+        print("[recetas] vídeo (fichero):", type(e).__name__, str(e)[:100], flush=True); return None
+
+def analizar_video(rid, email):
+    """Receta ya guardada de un vídeo (YouTube, Instagram o TikTok): la IA ve y escucha el vídeo y la reescribe con más detalle (cantidades, tiempos, temperaturas, técnica), partiendo de lo que ya hay.
+    Solo lo que se dice o se ve. Guarda la versión anterior en «previa» para poder volver."""
+    r = A.obtener(rid, email)
+    if not r: raise ValueError("no existe")
+    if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")
+    url = r.get("url") or ""
+    yt = bool(re.search(r"youtube\.com|youtu\.be", url, re.I))
+    if not (yt or re.search(r"instagram\.com|tiktok\.com", url, re.I)): raise ValueError("Solo se pueden analizar vídeos de YouTube, Instagram o TikTok")
+    actual = "Receta actual (puede estar incompleta o resumida):\nIngredientes:\n" + "\n".join(r.get("ingredientes") or []) + "\nPasos:\n" + "\n".join(r.get("pasos") or [])
+    prompt = ("Mira y escucha este vídeo de cocina y redacta su receta EN ESPAÑOL con el máximo detalle útil: todos los ingredientes con su cantidad, y los pasos completos y ordenados, con tiempos, temperaturas, velocidades, tamaños de corte, "
+              "puntos de cocción y trucos que se digan o se vean. Usa SOLO lo que se dice o se ve en el vídeo (voz, texto en pantalla, subtítulos); no inventes ingredientes, cantidades ni pasos; si una cantidad no se dice, no la pongas. "
+              "Puedes apoyarte en la receta actual, pero corrígela y complétala con el vídeo. Responde solo JSON con: ingredientes (lista, una línea por ingrediente), pasos (lista, uno por paso), tiempo (texto breve o vacío), raciones (texto o vacío), notas (aclaraciones útiles o vacío).\n\n" + actual)
+    if yt: d = _gemini_video(prompt, url)
+    else:
+        v = _url_video_directo(url); datos = _descargar_video(v) if v else b""
+        if not datos: raise ValueError("No he podido acceder al vídeo: Instagram y TikTok no lo dejan descargar sin sesión, o pesa demasiado. Las recetas de YouTube sí se pueden analizar")
+        d = _gemini_video_bytes(prompt, datos)
+    ing = [str(x).strip() for x in (d or {}).get("ingredientes") or [] if str(x).strip()]; pasos = [str(x).strip() for x in (d or {}).get("pasos") or [] if str(x).strip()]
+    if not (ing and pasos): raise ValueError("La IA no ha sacado una receta del vídeo (puede ser privado, sin voz o no ser una receta). Inténtalo de nuevo más tarde")
+    nota = "Detallada con IA a partir del vídeo: conviene revisar las cantidades y los pasos." + ("\n" + str(d.get("notas")) if d.get("notas") else "")
+    previa = json.dumps({"ingredientes": r.get("ingredientes") or [], "pasos": r.get("pasos") or [], "notas": r.get("notas") or ""}, ensure_ascii=False)
+    A.con().execute("UPDATE recetas SET previa=?, ingredientes=?, pasos=?, estado='guardada', notas=?, tiempo=CASE WHEN COALESCE(tiempo,'')='' THEN ? ELSE tiempo END, raciones=CASE WHEN COALESCE(raciones,'')='' THEN ? ELSE raciones END WHERE id=?",
+                    (previa, json.dumps(ing[:80], ensure_ascii=False), json.dumps(pasos[:80], ensure_ascii=False), (str(r.get("notas") or "") + ("\n" if r.get("notas") else "") + nota)[:2000], str(d.get("tiempo") or "")[:100], str(d.get("raciones") or "")[:100], int(rid)))
+    return A.obtener(rid, email)
+
+def restaurar_previa(rid, email):
+    """Vuelve a la versión anterior a «Analizar el vídeo»."""
+    r = A.obtener(rid, email)
+    if not r or not r.get("previa"): raise ValueError("No hay versión anterior")
+    p = json.loads(r["previa"])
+    A.con().execute("UPDATE recetas SET ingredientes=?, pasos=?, notas=?, previa='' WHERE id=?", (json.dumps(p.get("ingredientes") or [], ensure_ascii=False), json.dumps(p.get("pasos") or [], ensure_ascii=False), str(p.get("notas") or "")[:2000], int(rid)))
+    return A.obtener(rid, email)
+
 def importar_fotos(imagenes, email):
     """Receta a partir de una o varias fotos o capturas (libro, tele, historia de Instagram…): Gemini con visión lee lo que se ve, sin inventar. Devuelve (receta, mensaje)."""
     if not CLAVE_IA: raise ValueError("La IA no está activada en el servidor")
